@@ -65,6 +65,7 @@ interface RenderEntity {
   /** Visual position in tiles. */
   visX: number;
   visY: number;
+  hitUntil: number;
   lastHp: number | null;
   lastLevel: number | null;
   actor: boolean;
@@ -133,6 +134,7 @@ export class EntityRenderer {
   private hoveredId: number | null = null;
   private targetId: number | null = null;
   private readonly layer: Container;
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly floats: FloatingText[] = [];
 
   constructor(layer: Container) {
@@ -282,6 +284,7 @@ export class EntityRenderer {
       lastTileChange: -10000,
       visX: entity.x,
       visY: entity.y,
+      hitUntil: 0,
       lastHp: isStatsComponent(stats) ? stats.hp : null,
       lastLevel: isStatsComponent(stats) ? stats.level : null,
       creature: !!entity.components.monster,
@@ -482,6 +485,16 @@ export class EntityRenderer {
       const entity = byId.get(render.id);
       if (entity) {
         paintEntityArt(render.emoji, entity, render.art, now);
+        if (render.hitUntil) {
+          const left = (render.hitUntil - now) / 145;
+          if (left > 0) {
+            render.emoji.tint = 0xffa48f;
+            if (!this.reducedMotion.matches) render.emoji.x += left > .5 ? -2 : 1;
+          } else {
+            render.hitUntil = 0;
+            render.emoji.tint = entity.components.monster ? 0xffffff : entityAppearance(entity)?.tint ?? 0xffffff;
+          }
+        }
         const tree = isTreeArt(entity);
         if (tree !== render.tree) {
           render.tree = tree;
@@ -593,6 +606,7 @@ export class EntityRenderer {
         const delta = stats.hp - render.lastHp;
         const mine = entity.id === this.localEntityId;
         if (delta < 0) {
+          if (render.actor && render.textured) render.hitUntil = performance.now() + 145;
           this.floatText(render.visX, render.visY, String(-delta), mine ? 0xff5a4e : 0xffe9a8, mine ? 15 : 16);
         } else if (delta >= 2 && stats.hp < stats.maxHp + 1) {
           this.floatText(render.visX, render.visY, `+${delta}`, 0x7ee787, 13);

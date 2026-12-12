@@ -182,3 +182,49 @@ function bestiaryKill() {
   town.events!['bestiary:slain'](questAPI, { killerId: quester, species: 'boar' });
 }
 console.log('Salt Ledger choices, re-entry, delivery gates and one-time completion passed');
+
+import classes, { CLASSES, type ClassState } from '../features/classes/index.ts';
+const caster = api.spawn('player', { x: 5100, y: 5100 }, { player: true });
+const enemy = api.spawn(
+  'target',
+  { x: 5102, y: 5100 },
+  { hostile: true, stats: { level: 5, hp: 100, maxHp: 100, atk: 1, def: 0 } },
+);
+function classState() {
+  return api.get(caster)!.components['classes:state'] as ClassState;
+}
+for (const [cls, def] of Object.entries(CLASSES)) {
+  for (const [i, level] of [5, 6, 8, 11].entries()) {
+    const ability = def.abilities[i];
+    const cast = () =>
+      classes
+        .commands!.find((c) => c.name === 'classes:cast')!
+        .fn(api, { ability: ability.id, targetId: enemy }, caster);
+    const setLevel = (level: number) =>
+      api.update(caster, { stats: { level, hp: 100, maxHp: 120, atk: 10, def: 10 } });
+    setLevel(level - 1);
+    classes.events!['player:enter'](api, {
+      entityId: caster,
+      created: true,
+      traits: { classes: cls },
+    });
+    cast();
+    assert.equal(classState().gcd, 0);
+    setLevel(level);
+    api.setTile(5101, 5100, 'grass');
+    api.move(enemy, 5101, 5100);
+    cast();
+    assert.ok(classState().gcd > 0, ability.name);
+    if (ability.cast) {
+      const prior = classState().maxMana;
+      api.setTile(5100, 5101, 'grass');
+      api.move(caster, 5100, 5101);
+      classes.systems![0].fn(api, 0.1);
+      assert.equal(classState().casting, undefined);
+      assert.ok(classState().mana >= prior);
+      api.setTile(5100, 5100, 'grass');
+      api.move(caster, 5100, 5100);
+    }
+  }
+}
+console.log('All twelve class unlocks and interruption refunds passed');

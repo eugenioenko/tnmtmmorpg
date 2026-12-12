@@ -40,7 +40,7 @@
 
 ## 5. Combat, advancement and late-game challenges
 
-- [ ] **5A · Combat feel.** Synchronize reactions with damage, sound and health changes. Make ability readiness, targeting, interruptions and equipment upgrades clear. Check all three paths at unlocks 5, 6, 8 and 11. Preserve visual cues with sound muted and reduced motion.
+- [x] **5A · Combat feel.** Synchronize reactions with damage, sound and health changes. Make ability readiness, targeting, interruptions and equipment upgrades clear. Check all three paths at unlocks 5, 6, 8 and 11. Preserve visual cues with sound muted and reduced motion.
 - [ ] **5B · Levels 12–30.** Give later [caves](features/dungeons/index.ts) and guardians distinct decisions as difficulty rises. Vary encounter patterns and give players a reason to revisit at the cap. Compare danger, time, useful loot and duplicate drops across levels.
 
 **Playtest** — Compare early, middle and capped characters. Clear and repeat a cave, test a failed run and join an omen. Record choices and rewards. Check that a veteran has a goal beyond earning XP.
@@ -78,3 +78,5 @@ The initial local walkthrough reached Brannoc and completed *A Word with the Cap
 **4A** — Reconnected after accepting the quest, followed Brannoc’s updated directions and turned in for exactly 25 XP and 10 gold. Regression tests cover partial stacks and duplicate requests. All checks passed.
 
 **4B** — Chose the gathering route after reconnecting mid-investigation in Playwright. Simulation covered both routes, their mutual exclusion, portal progress on re-entry, missing materials and final hand-in. Automated checks passed.
+
+**5A** — Exercised all 12 unlock gates in the server simulation. On a level 11 Ranger, interrupted Aimed Shot and verified full Focus. Checked the gear preview against a +4 ATK change after equipping. All checks passed.

@@ -22,6 +22,10 @@ function level(client: ClientAPI): number {
 }
 
 function castAbility(client: ClientAPI, ability: Ability): void {
+  const s = stateOf(client);
+  if (s?.casting) return client.notify(`Already casting ${s.casting.label}.`, 'info');
+  const wait = s?.cd[ability.id] || s?.gcd || 0;
+  if (wait > 0) return client.notify(`${ability.name} ready in ${(wait/10).toFixed(1)}s.`, 'info');
   client.sendIntent({ t: 'intent', kind: 'classes:cast', ability: ability.id, targetId: client.target() ?? undefined });
 }
 
@@ -72,6 +76,11 @@ function AbilityBar({ client }: { client: ClientAPI }) {
   if (!s?.cls) return null;
   const def = CLASSES[s.cls];
   const lvl = level(client);
+  const targetId = client.target();
+  const target = targetId === null ? undefined : client.entity(targetId);
+  const me = client.localPlayer();
+  const dx = target && me ? target.x - me.x : 0;
+  const dy = target && me ? target.y - me.y : 0;
   return (
     <div className="ability-bar frame" onPointerDown={(e) => e.stopPropagation()}>
       {def.abilities.map((a, i) => {
@@ -81,12 +90,17 @@ function AbilityBar({ client }: { client: ClientAPI }) {
         const left = cd > 0 ? cd : s.gcd;
         const sweep = total > 0 ? (left / total) * 360 : 0;
         const poor = s.mana < a.cost;
+        const reach = 'range' in a.effect ? a.effect.range : 0;
+        const issue = !reach ? '' : !target?.components.hostile ? 'Tab' :
+          dx * dx > reach * reach || dy * dy > reach * reach ? 'Far' : '';
+        const ready = !locked && !poor && !issue && !left && !s.casting;
         return (
           <button
             key={a.id}
             type="button"
-            className={`ability${locked ? ' locked' : ''}${poor ? ' poor' : ''}${s.casting?.ability === a.id ? ' casting' : ''}`}
-            title={`${a.name} — ${a.text}\n${a.cost} ${def.resource}${a.cooldown ? ` · ${(a.cooldown / 10).toFixed(0)}s cooldown` : ''}${a.cast ? ` · ${(a.cast / 10).toFixed(1)}s cast` : ' · instant'}${locked ? `\nUnlocks at level ${a.level}` : ''}`}
+            className={`ability${ready ? ' ready' : ''}${locked ? ' locked' : ''}${poor ? ' poor' : ''}${s.casting?.ability === a.id ? ' casting' : ''}`}
+            aria-label={`${a.name} · ${locked ? 'level ' + a.level : issue || (ready ? 'ready' : 'waiting')}`}
+            title={`${issue === 'Tab' ? 'Tab to target an enemy. ' : issue ? 'Move closer. ' : ''}${a.name} — ${a.text}\n${a.cost} ${def.resource}${a.cooldown ? ` · ${(a.cooldown / 10).toFixed(0)}s cooldown` : ''}${a.cast ? ` · ${(a.cast / 10).toFixed(1)}s cast` : ' · instant'}${locked ? `\nUnlocks at level ${a.level}` : ''}`}
             disabled={locked}
             onClick={(e) => {
               e.currentTarget.blur();
@@ -99,7 +113,7 @@ function AbilityBar({ client }: { client: ClientAPI }) {
             )}
             {!locked && cd > 0 && <span className="cd-text">{((cd + 9) / 10) | 0}</span>}
             <span className="key">{KEY_LABELS[i]}</span>
-            <span className="cost">{locked ? `Lv ${a.level}` : a.cost}</span>
+            <span className="cost">{locked ? `Lv ${a.level}` : poor ? def.resource : issue || a.cost}</span>
           </button>
         );
       })}
@@ -152,7 +166,8 @@ function PathWindow({ client }: { client: ClientAPI }) {
     <div className="path-window">
       <div className="hint" style={{ marginBottom: 10 }}>
         {lvl < CHOOSE_LEVEL
-          ? `At level ${CHOOSE_LEVEL} you choose a path. You are level ${lvl}.`
+          ? s?.cls ? `Your ${CLASSES[s.cls].name} abilities begin at level ${CHOOSE_LEVEL}. You are level ${lvl}.`
+            : `At level ${CHOOSE_LEVEL} you choose a path. You are level ${lvl}.`
           : s?.cls
             ? `You walk the path of the ${CLASSES[s.cls].name}. Changing it costs 50 gold.`
             : 'Choose the path you will walk. You can change it later for a price.'}

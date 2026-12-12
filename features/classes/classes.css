@@ -214,3 +214,7 @@
 .path-abilities i { color: var(--ink-faint); font-style: normal; font-size: 10.5px; }
 
 .window:has(.path-window) { max-width: none; }
+
+.ability.ready { border-color: #eec275; box-shadow: inset 0 0 8px #ffcb5533; }
+.ability.poor .cost { color: #ffad92; }
+.ability .cost { font-size: 11px; background: #19110dd9; padding: 0 2px; }

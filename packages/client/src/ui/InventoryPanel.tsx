@@ -21,13 +21,22 @@ export function InventoryPanel({ rt }: { rt: HudRuntime }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [dragging, setDragging] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
-  const raw = rt.game.localPlayer()?.components.inventory;
+  const me = rt.game.localPlayer();
+  const raw = me?.components.inventory;
   if (!isInventory(raw)) return <div className="muted">Not connected.</div>;
 
   const used = raw.slots.filter((slot) => slot.count > 0).length;
   const sel = selected !== null ? raw.slots[selected] : undefined;
   const selDef = sel && sel.count > 0 ? getItemDef(sel.itemId) : undefined;
 
+  const gear = selDef?.equip;
+  const equipped = (me?.components.character as { equipment?: Record<string,string> } | undefined)?.equipment;
+  const current = gear ? getItemDef(equipped?.[gear.slot] ?? '') : undefined;
+  const comparison = gear && (['atk', 'def', 'hp'] as const).flatMap((key) => {
+    const diff = (gear[key] ?? 0) - (current?.equip?.[key] ?? 0);
+    return diff ? [<span key={key} style={{color:diff > 0 ? 'var(--good)' : 'var(--bad)'}}>
+      {diff > 0 ? '+' : ''}{diff} {key.toUpperCase()}{' '}</span>] : [];
+  });
   return (
     <>
       <div className="section-title">
@@ -89,6 +98,7 @@ export function InventoryPanel({ rt }: { rt: HudRuntime }) {
             </div>
             <div className="tags">{(selDef?.tags ?? []).join(' · ')}</div>
             {selDef?.description && <div className="desc">{selDef.description}</div>}
+            {comparison && <div className="desc">Compared with {current?.name ?? 'an empty slot'} · {comparison.length ? comparison : 'Same stats'}</div>}
             {selDef?.value !== undefined && <div className="desc">Worth {selDef.value} gold</div>}
             <div className="actions">
               {selDef?.use && (
