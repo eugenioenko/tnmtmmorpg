@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useRef, type CSSProperties } from 'react';
 import { defineClient, type ClientAPI } from '@game/shared';
-import { ITEMS, type Skill, type Skills, type Work } from './index.ts';
+import { freshSkills, ITEMS, type Skill, type Skills, type Work } from './index.ts';
 import './professions.css';
 
 function useLive(client: ClientAPI): void {
@@ -95,8 +95,7 @@ const SKILLS: { id: Skill; name: string; icon: string; tool: string; nodes: stri
 
 function SkillsWindow({ client }: { client: ClientAPI }) {
   useLive(client);
-  const skills = client.localPlayer()?.components['professions:skills'] as Skills | undefined;
-  if (!skills) return <div className="muted">Your trades are still being looked up…</div>;
+  const skills = (client.localPlayer()?.components['professions:skills'] as Skills | undefined) ?? freshSkills();
   return (
     <div style={{ width: 300 }}>
       {SKILLS.map((s) => {
@@ -115,7 +114,7 @@ function SkillsWindow({ client }: { client: ClientAPI }) {
                 <div className="skill-fill" style={{ width: `${pct}%` }} />
               </div>
               <div className="skill-note">
-                {st.xp - st.prev} / {span} XP · needs a {s.tool.toLowerCase()}
+                {span ? `${st.next - st.xp} XP to level ${st.level + 1}` : 'Mastered'} · needs a {s.tool.toLowerCase()}
               </div>
               <div className="skill-note">{s.nodes}</div>
             </div>
@@ -124,8 +123,9 @@ function SkillsWindow({ client }: { client: ClientAPI }) {
       })}
       <div className="section-title">Crafting</div>
       <div className="hint">
-        Smelt ore and smith gear at the <b>Forge</b>; saw logs into planks and carve charms at the{' '}
-        <b>Sawbench</b>. Both stand in the village square. Tools are sold by Odo the Trader.
+        Buy tools from Odo. Smelt ore and smith gear at the <b>Forge</b>. Turn logs into planks and
+        carve charms at the <b>Sawbench</b>. Brew herbs at the <b>Cauldron</b>. Take fish and
+        crops to the <b>Bread Oven</b> for meals.
       </div>
     </div>
   );

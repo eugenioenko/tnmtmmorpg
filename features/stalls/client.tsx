@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { defineClient, type ClientAPI, type EntityState } from '@game/shared';
-import { KIND, MAX_GOODS, MAX_NAME, MAX_PRICE, RANGE, labelOf, type Good, type Stall } from './index.ts';
+import { ITEMS, KIND, MAX_GOODS, MAX_NAME, MAX_PRICE, RANGE, labelOf, type Good, type Stall } from './index.ts';
 import './stalls.css';
 
 const abs = (n: number): number => (n < 0 ? -n : n);
@@ -218,6 +218,7 @@ function StallWindow({ client }: { client: ClientAPI }) {
 }
 
 export default defineClient({
+  items: ITEMS,
   interactions: {
     [KIND]: { intent: 'stalls:browse', label: 'Browse', opens: 'stalls:stall' },
   },

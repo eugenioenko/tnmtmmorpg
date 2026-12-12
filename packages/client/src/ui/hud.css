@@ -950,6 +950,7 @@
 }
 
 .recipe-name {
+  flex: 1;
   font-weight: 600;
   color: var(--ink);
 }
@@ -959,7 +960,7 @@
   color: var(--ink-dim);
 }
 
-.recipe-io .missing { color: var(--bad); }
+.recipe-io.missing { color: var(--bad); }
 
 .craft-track {
   height: 6px;

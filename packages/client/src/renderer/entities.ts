@@ -192,6 +192,11 @@ export class EntityRenderer {
       render.container.hitArea = new Rectangle(left + w * .08, top + h * .22, w * .84, h * .78);
       return;
     }
+    // A roof can overlap a whole workshop. Only the entrance and its lintel receive clicks.
+    if (render.kind === 'buildings:door') {
+      render.container.hitArea = new Rectangle(-8, -TILE_SIZE, TILE_SIZE + 16, TILE_SIZE * 2);
+      return;
+    }
     const x0 = left < 0 ? left : 0;
     const y0 = top < -8 ? top : -8;
     const x1 = left + w > TILE_SIZE ? left + w : TILE_SIZE;

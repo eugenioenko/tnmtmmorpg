@@ -318,3 +318,42 @@ applyAttack(caveAPI, delver, omen.id, { power: 100 });
 bus.flush();
 assert.equal((api.get(delver)!.components['omens:alert'] as { state: string }).state, 'slain');
 console.log('Capped omen and contributor reward passed');
+
+import trades, { ITEMS as supplies } from '../features/professions/index.ts';
+const supplyAPI = createWorldApi({
+  world,
+  bus,
+  items: new Map(supplies.map((i) => [i.id, i])),
+  recipes: new Map(),
+  log: () => {},
+});
+const vein = api.spawn(
+  'professions:node',
+  { x: 5001, y: 5000 },
+  { 'professions:node': { resource: 'copper', charges: 1, regrowIn: 0 } },
+);
+const workers = [0, 1].map(() =>
+  api.spawn(
+    'player',
+    { x: 5000, y: 5000 },
+    {
+      player: true,
+      inventory: {
+        capacity: 2,
+        slots: [
+          { itemId: 'professions:pickaxe', count: 1 },
+          { itemId: '', count: 0 },
+        ],
+      },
+    },
+  ),
+);
+for (const worker of workers) trades.commands![0].fn(supplyAPI, { targetId: vein }, worker);
+for (let i = 0; i < 31; i++) trades.systems![0].fn(supplyAPI, 0.1);
+assert.equal(
+  workers.filter((id) => JSON.stringify(api.get(id)!.components.inventory).includes('copper_ore'))
+    .length,
+  1,
+);
+for (const worker of workers) assert.ok(!api.get(worker)!.components['professions:work']);
+console.log('Contested gathering awarded the final charge exactly once');
