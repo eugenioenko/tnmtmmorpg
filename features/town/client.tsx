@@ -42,25 +42,44 @@ const BRING: Record<string, string> = {
   embers: 'bestiary:ember_fang',
 };
 
+function directions(client: ClientAPI, me: EntityState | undefined, name: string): string {
+  if (!me || (me.world ?? 'overworld') !== 'overworld') return 'Return to the village through the home pad.';
+  const npc = Array.from(client.entities()).find((e) => e.components.resident && e.components.name === name);
+  if (!npc) return 'Ask a villager in the square for directions.';
+  const dx = npc.x - me.x, dy = npc.y - me.y;
+  const ns = dy < -1 ? 'north' : dy > 1 ? 'south' : '';
+  const ew = dx < -1 ? 'west' : dx > 1 ? 'east' : '';
+  const where = npc.components['town:place'];
+  return [ns || ew ? ns + ew : 'within reach', typeof where === 'string' ? where : ''].filter(Boolean).join(' · ');
+}
+
+function hint(client: ClientAPI, me: EntityState | undefined, q: QuestEntry): string {
+  if (progress(me, q) >= q.goal || q.id === 'welcome') return directions(client, me, q.turnIn);
+  if (q.id === 'hens') return 'Follow the south road past the crops into open country.';
+  if (q.id === 'wolves') return 'Look farther from the square, beyond the first fields.';
+  return '';
+}
+
 function Tracker({ client }: { client: ClientAPI }) {
   const me = usePlayer(client);
   const log = quests(me);
-  if (log.active.length === 0) return null;
+  const q = log.active[0];
+  const first = !q && !log.done.length && me;
+  if (!q && !first) return null;
+  const p = q ? progress(me, q) : 0;
+  const done = !!q && p >= q.goal;
+  const talking = done && (me?.components.dialog as { name?: string } | undefined)?.name === q.turnIn;
+  const clue = first ? directions(client, me, 'Elder Aldous') : hint(client, me, q);
   return (
     <div className="tracker interactive" onClick={() => client.toggleWindow('town:journal', true)}>
-      <div className="t-head">Quests</div>
-      {log.active.slice(0, 4).map((q) => {
-        const p = progress(me, q);
-        const done = p >= q.goal;
-        return (
-          <div key={q.id} className="t-quest">
-            <div className={`t-title${done ? ' done' : ''}`}>{q.title}</div>
-            <div className="t-obj">
-              {done ? `Return to ${q.turnIn}` : `${q.objective}${q.goal > 1 ? `: ${p}/${q.goal}` : ''}`}
-            </div>
-          </div>
-        );
-      })}
+      <div className="t-head">Journal · J {log.active.length > 1 && ` · +${log.active.length - 1} more`}</div>
+      <div className="t-quest">
+        <div className={`t-title${done ? ' done' : ''}`}>{first ? 'Meet Elder Aldous' : q.title}</div>
+        {!first && <div className="t-obj">
+          {talking ? 'Choose Complete' : done ? `Report to ${q.turnIn}` : `${q.objective}${q.goal > 1 ? ` · ${p}/${q.goal}` : ''}`}
+        </div>}
+        {clue && !talking && <div className="town-clue">{clue}</div>}
+      </div>
     </div>
   );
 }
@@ -80,11 +99,12 @@ function Journal({ client }: { client: ClientAPI }) {
         return (
           <div key={q.id} className={`quest${done ? ' done' : ''}`}>
             <div className="q-title">{q.title}</div>
+            {q !== log.active[0] && <button className="town-track" onClick={() => client.sendIntent({ t: 'intent', kind: 'town:pin', quest: q.id })}>Track this quest</button>}
             <div className="q-progress">
               {q.objective}
               {q.goal > 1 ? ` — ${p}/${q.goal}` : done ? ' — done' : ''}
             </div>
-            <div className="q-desc">{done ? `Return to ${q.turnIn}.` : `Report to ${q.turnIn} when finished.`}</div>
+            <div className="q-desc">{done ? `Report to ${q.turnIn}.` : q.id === 'welcome' ? '' : `Report to ${q.turnIn} when finished.`} {hint(client, me, q)}</div>
           </div>
         );
       })}

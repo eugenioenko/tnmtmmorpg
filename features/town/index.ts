@@ -107,6 +107,7 @@ interface QuestDef {
   xp: number;
   gold: number;
   items?: [string, number][];
+  gifts?: [string, number][];
 }
 
 const QUESTS: QuestDef[] = [
@@ -116,12 +117,12 @@ const QUESTS: QuestDef[] = [
     giver: 'elder',
     turnIn: 'captain',
     requires: [],
-    offer: 'Captain Brannoc keeps the watch by the inn. He needs hands that can hold a blade. Go and speak with him — and take these draughts. You will need them.',
+    offer: 'Find Captain Brannoc for me. Take these three healing draughts for the road.',
     done: 'The elder sent you? Good. Then let us see what you are made of.',
     goal: { kind: 'talk', npc: 'captain', label: 'Speak with Captain Brannoc' },
     xp: 25,
     gold: 10,
-    items: [['character:minor_draught', 3]],
+    gifts: [['character:minor_draught', 3]],
   },
   {
     id: 'hens',
@@ -376,6 +377,7 @@ function rootPage(world: WorldAPI, player: EntityState, npc: EntityState, reside
       note: ready ? 'Complete' : `${progressOf(player, def, entry)}/${entry.goal}`,
     });
   }
+  options.sort((a, b) => Number(b.note === 'Complete') - Number(a.note === 'Complete'));
   for (const def of QUESTS) {
     if (def.giver !== resident.id) continue;
     if (log.done.includes(def.id) || log.active.some((a) => a.id === def.id)) continue;
@@ -434,6 +436,21 @@ function enter(world: WorldAPI, id: unknown): void {
   });
 }
 
+/** Credit each item once. Explain exactly where excess went if the pack filled. */
+function deliver(world: WorldAPI, player: EntityState, items: QuestDef['items']): string {
+  const lines: string[] = [];
+  for (const [itemId, n] of items ?? []) {
+    const left = world.give(player.id, itemId, n);
+    const name = itemDef(world, itemId)?.name ?? itemId;
+    if (left < n) lines.push(`In your pack · ${n - left}× ${name}`);
+    if (left > 0) {
+      world.spawn('item', { x: player.x, y: player.y }, { itemDrop: { itemId, count: left } }, player.world);
+      lines.push(`Pack full. Pick up ${left}× ${name} at your feet.`);
+    }
+  }
+  return lines.join(' · ');
+}
+
 function accept(world: WorldAPI, player: EntityState, npc: EntityState, resident: Resident, questId: unknown): void {
   const def = QUESTS.find((q) => q.id === questId && q.giver === resident.id);
   if (!def) return;
@@ -443,11 +460,11 @@ function accept(world: WorldAPI, player: EntityState, npc: EntityState, resident
   if (def.minLevel !== undefined && levelOf(player) < def.minLevel) return;
   log.active.push(entryFor(def, 0));
   writeQuests(world, player.id, log);
-  world.emit('character:grant', { entityId: player.id, reason: `Quest accepted: ${def.title}`, tone: 'quest' });
-  if (def.goal.kind === 'talk' && def.items) {
-    for (const [itemId, n] of def.items) world.give(player.id, itemId, n);
-  }
-  rootPage(world, world.get(player.id) ?? player, npc, resident, `${def.title}: ${def.goal.label}. Return to ${entryFor(def, 0).turnIn} when it is done.`);
+  const gift = deliver(world, player, def.gifts);
+  const lead = def.goal.kind === 'talk' ? `${def.goal.label}. Look for them ${whereabouts(def.goal.npc)}.`
+    : `${def.goal.label}. Report to ${entryFor(def, 0).turnIn} when finished.`;
+  world.emit('character:grant', { entityId: player.id, reason: [`Quest accepted: ${def.title}`, gift].filter(Boolean).join(' · '), tone: 'quest' });
+  rootPage(world, world.get(player.id) ?? player, npc, resident, [lead, gift].filter(Boolean).join(' '));
 }
 
 function complete(world: WorldAPI, player: EntityState, npc: EntityState, resident: Resident, questId: unknown): void {
@@ -460,12 +477,7 @@ function complete(world: WorldAPI, player: EntityState, npc: EntityState, reside
   log.active = log.active.filter((a) => a.id !== def.id);
   log.done.push(def.id);
   writeQuests(world, player.id, log);
-  if (def.goal.kind !== 'talk') {
-    for (const [itemId, n] of def.items ?? []) {
-      const left = world.give(player.id, itemId, n);
-      if (left > 0) world.spawn('item', { x: player.x, y: player.y }, { itemDrop: { itemId, count: left } }, player.world);
-    }
-  }
+  const delivered = deliver(world, player, def.items);
   world.emit('character:grant', {
     entityId: player.id,
     xp: def.xp,
@@ -474,7 +486,7 @@ function complete(world: WorldAPI, player: EntityState, npc: EntityState, reside
     tone: 'quest',
   });
   world.emit('town:quest-complete', { entityId: player.id, quest: def.id });
-  rootPage(world, world.get(player.id) ?? player, npc, resident, def.done);
+  rootPage(world, world.get(player.id) ?? player, npc, resident, [def.done, delivered].filter(Boolean).join(' '));
 }
 
 function shopStock(world: WorldAPI, resident: Resident): ItemDef[] {
@@ -616,7 +628,7 @@ function onChoose(world: WorldAPI, playerId: number, args: unknown): void {
   if (!player || typeof a.npcId !== 'number') return;
   const npc = world.get(a.npcId);
   const resident = residentOf(npc);
-  if (!npc || !resident || cheb(npc, player) > TALK_RANGE + 1) return;
+  if (!npc || !resident || npc.world !== player.world || cheb(npc, player) > TALK_RANGE + 1) return;
   switch (a.action) {
     case 'root':
       return rootPage(world, player, npc, resident);
@@ -741,6 +753,13 @@ export default definePlugin({
     { name: 'town:talk', fn: (world, args, id) => onTalk(world, id, args) },
     { name: 'town:chat', fn: (world, args, id) => onChat(world, id, args) },
     { name: 'town:choose', fn: (world, args, id) => onChoose(world, id, args) },
+    { name: 'town:pin', fn: (world, args, id) => {
+      const log = questLog(world.get(id));
+      const i = log.active.findIndex((q) => q.id === (args as { quest?: unknown })?.quest);
+      if (i <= 0) return;
+      log.active.unshift(...log.active.splice(i, 1));
+      writeQuests(world, id, log);
+    } },
     { name: 'town:close', fn: (world, _args, id) => void world.update(id, { dialog: null }) },
   ],
 

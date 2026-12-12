@@ -95,3 +95,46 @@ assert.notEqual((api.get(bat)!.components.npc as NPCComponent).state, 'chasing')
 console.log(
   'Species, cross-world sleep, telegraphs, dodge, recovery, pacing and village safety passed',
 );
+
+import town from '../features/town/index.ts';
+import { ITEMS } from '../features/character/index.ts';
+const questAPI = createWorldApi({
+  world,
+  bus,
+  items: new Map(ITEMS.map((item) => [item.id, item])),
+  recipes: new Map(),
+  log: () => {},
+});
+const quester = api.spawn(
+  'player',
+  { x: 5000, y: 5000 },
+  {
+    player: true,
+    inventory: { capacity: 1, slots: [{ itemId: 'character:minor_draught', count: 9 }] },
+  },
+);
+function resident(id: string) {
+  return api.spawn('town:resident', { x: 5000, y: 5001 }, { resident: { id } });
+}
+const elder = resident('elder'),
+  captain = resident('captain');
+function townAction(action: string, npcId: number, quest: string) {
+  const talk = action === 'talk';
+  town
+    .commands!.find((c) => c.name === (talk ? 'town:talk' : 'town:choose'))!
+    .fn(questAPI, { action, npcId, quest, targetId: npcId }, quester);
+}
+const messages: string[] = [];
+bus.on('character:grant', (p) => messages.push((p as { reason: string }).reason));
+townAction('accept', elder, 'welcome');
+townAction('accept', elder, 'welcome');
+assert.equal(api.query('itemDrop').length, 1);
+assert.equal((api.query('itemDrop')[0].components.itemDrop as { count: number }).count, 2);
+assert.match((api.get(quester)!.components.dialog as { text: string }).text, /at your feet/);
+townAction('talk', captain, 'welcome');
+townAction('complete', captain, 'welcome');
+townAction('complete', captain, 'welcome');
+bus.flush();
+assert.equal(messages.filter((m) => m?.includes('Quest complete')).length, 1);
+assert.doesNotMatch(messages.at(-1)!, /Draught/);
+console.log('One-time gift, overflow drop and accurate turn-in passed');
