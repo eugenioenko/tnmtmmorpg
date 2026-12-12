@@ -1,5 +1,5 @@
 import { useEffect, useReducer } from 'react';
-import { defineClient, type ClientAPI } from '@game/shared';
+import { defineClient, resolveWorld, type ClientAPI } from '@game/shared';
 import type { MyGrave } from './index.ts';
 import './graves.css';
 
@@ -38,9 +38,10 @@ function GraveTracker({ client }: { client: ClientAPI }) {
       <div className="grave-head">
         🪦 Your grave <span className="grave-count">{g.count} items</span>
       </div>
-      <div className="grave-where">{here ? (dist <= 1 ? 'Right here: reclaim it!' : `${dist} tiles ${ARROWS[octant(dx, dy)]}`) : 'In another world'}</div>
+      <div className="grave-where">{here ? (dist <= 1 ? 'Right here: reclaim it!' : `${dist} tiles ${ARROWS[octant(dx, dy)]}`) : resolveWorld(g.world)?.name ?? g.world} · {g.x}, {g.y}</div>
+      <div className="grave-time">{g.items?.slice(0, 2).map(i => `${i.count}× ${client.itemDef(i.itemId)?.name ?? i.itemId}`).join(', ')}{g.items?.length > 2 ? ' …' : ''}</div>
       <div className="grave-time">
-        {open ? `Anyone can loot it · crumbles in ${clock(g.crumbles - now)}` : `Yours alone for ${clock(g.opens - now)}`}
+        {open ? `Anyone can loot it · crumbles in ${clock(g.crumbles - now)}` : `Party access · public in ${clock(g.opens - now)} · gone in ${clock(g.crumbles - now)}`}
       </div>
     </div>
   );

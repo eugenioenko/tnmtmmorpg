@@ -5,6 +5,7 @@ import {
   WORLD_CENTER_Y,
   type EntityState,
   type InventoryComponent,
+  type PlayerEnterEvent,
   type WorldAPI,
 } from '@game/shared';
 
@@ -49,15 +50,17 @@ export const MAX_MINE = 3;
 export const MAX_WANT = 50;
 export const MAX_EACH = 500;
 const MAX_PLAYER_POSTS = 18;
-const TOWN_POSTS = 3;
+const TOWN_POSTS = 4;
 const TOWN_MS = 90 * 60_000;
-const CATALOG_TAGS = ['loot', 'material', 'produce', 'food', 'crafted', 'potion'];
+const CATALOG_TAGS = ['loot', 'material', 'produce', 'food', 'crafted', 'potion', 'fish'];
 const LOOK = { emoji: '🪧', scale: 1.7 };
 const TOWN_POSTERS = ['Elder Aldous', 'Captain Brannoc', 'Morwen the Alchemist', 'Odo the Trader'];
 
 let clock = 0;
 let catalog: string[] | undefined;
-let townPool: { id: string; value: number }[] = [];
+type Order = { id: string; value: number };
+let townPool: Order[] = [];
+let specialists: Order[] = [];
 const names = new Map<string, string>();
 
 const floor = (n: number): number => n | 0;
@@ -78,6 +81,9 @@ function catalogOf(world: WorldAPI): string[] {
   townPool = all
     .filter((d) => d.value <= 30 && d.tags.some((t) => t === 'loot' || t === 'material' || t === 'produce') && !d.tags.includes('trophy'))
     .map((d) => ({ id: d.id, value: d.value }));
+  specialists = all.filter((d) => d.value >= 12 && d.value <= 60 &&
+    d.tags.some((t) => ['plank', 'bar', 'food', 'fish', 'herb', 'produce'].includes(t)) &&
+    !d.tags.includes('trophy'));
   return catalog;
 }
 
@@ -203,6 +209,7 @@ function deliver(world: WorldAPI, id: number, args: Record<string, unknown>): vo
   if (!at || !name) return;
   const b = at.board.posts.find((p) => p.id === args.id);
   if (!b || b.got >= b.want) return say(world, id, 'That bounty has already been filled.', 'bad');
+  if (b.town && b.until && b.until <= Date.now()) return say(world, id, 'This notice has expired.', 'bad');
   if (!b.town && b.by === name) return say(world, id, 'You cannot fill your own bounty.', 'bad');
   const have = count(at.me, b.itemId);
   const asked = intArg(args.count);
@@ -265,7 +272,10 @@ function refreshTown(world: WorldAPI, e: EntityState): void {
   const open = posts.filter((p) => p.town).length;
   for (let i = open; i < TOWN_POSTS && townPool.length > 0; i++) {
     const taken = new Set(posts.map((p) => p.itemId));
-    const choices = townPool.filter((d) => !taken.has(d.id));
+    // Reserve one rotating order for skilled producers. Keep ordinary jobs available too.
+    const pool = specialists.length && !specialists.some((d) => posts.some((p) => p.town && p.itemId === d.id))
+      ? specialists : townPool;
+    const choices = pool.filter((d) => !taken.has(d.id));
     if (choices.length === 0) break;
     const pick = choices[floor(world.rng() * choices.length)];
     const raw = floor(48 / pick.value);
@@ -338,5 +348,13 @@ export default definePlugin({
     { name: 'bounties:withdraw', fn: (world, args, id) => collect(world, id, (args ?? {}) as Record<string, unknown>, true) },
   ],
 
-  events: {},
+  events: {
+    'player:enter': (world, payload) => {
+      const { entityId, name, created } = payload as PlayerEnterEvent;
+      if (created) return;
+      const posts = boardOf(boardEntity(world)).posts;
+      const ready = posts.reduce((n, p) => n + (!p.town && p.by === name ? p.stash : 0), 0);
+      if (ready) say(world, entityId, `${ready} goods await pickup at the bounty board (B).`, 'good');
+    },
+  },
 });

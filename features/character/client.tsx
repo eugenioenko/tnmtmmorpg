@@ -97,7 +97,7 @@ function CharacterSheet({ client }: { client: ClientAPI }) {
         <span className="v">{stats.level}</span>
         <span className="k">Experience</span>
         <span className="v">
-          {c.xp} / {c.xpNext}
+          {c.xpNext <= c.xpPrev ? `${c.xp} total · level cap` : `${c.xp} / ${c.xpNext}`}
         </span>
         <span className="k">Health</span>
         <span className="v">

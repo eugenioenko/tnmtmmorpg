@@ -48,6 +48,8 @@ export interface GuildTag {
 
 export interface RosterMember extends Member {
   online: boolean;
+  playerId?: number;
+  activity?: string;
 }
 
 export interface Roster {
@@ -365,7 +367,12 @@ function sync(world: WorldAPI): void {
     const roster: Roster = {};
     if (g) {
       const me = g.members.find((m) => key(m.name) === k);
-      roster.guild = { id: g.id, name: g.name, tag: g.tag, motd: g.motd, founded: g.founded, me: me?.rank ?? 'member', members: g.members.map((m) => ({ ...m, online: on.has(key(m.name)) })) };
+      roster.guild = { id: g.id, name: g.name, tag: g.tag, motd: g.motd, founded: g.founded, me: me?.rank ?? 'member', members: g.members.map((m) => {
+        const p = on.get(key(m.name));
+        const activity = !p ? undefined : p.components['dungeons:status'] ? 'delving'
+          : p.components['professions:work'] ? 'gathering' : p.components['party:tag'] ? 'in party' : 'online';
+        return { ...m, online: !!p, playerId: p?.id, activity };
+      }) };
     }
     if (inv && ig && !g) roster.invite = { name: ig.name, tag: ig.tag, from: inv.from };
     if (JSON.stringify(p.components['guilds:roster'] ?? null) !== JSON.stringify(roster)) world.update(p.id, { 'guilds:roster': roster });

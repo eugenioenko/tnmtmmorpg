@@ -7,6 +7,7 @@ import {
   type InventoryComponent,
   type ItemDef,
   type RecipeDef,
+  type PlayerEnterEvent,
   type WorldAPI,
 } from '@game/shared';
 
@@ -250,7 +251,10 @@ function buy(world: WorldAPI, id: number, a: Record<string, unknown>): void {
   if (!at || !name) return;
   const index = int(a.index);
   const g = at.stall.goods[index];
-  if (!g) return;
+  // A different listing can move into the same row before the request arrives.
+  if (!g || (a.itemId !== undefined && a.itemId !== g.itemId) || (a.price !== undefined && a.price !== g.price) || int(a.count) > g.count) {
+    return say(world, id, 'The listing changed. Check the goods and price again.', 'bad');
+  }
   if (at.stall.owner === name) return say(world, id, 'That is your own stall.', 'bad');
   const asked = int(a.count);
   const n = asked < 1 ? 1 : asked > g.count ? g.count : asked;
@@ -307,5 +311,13 @@ export default definePlugin({
     { name: 'stalls:buy', fn: (world, a, id) => buy(world, id, args(a)) },
   ],
 
-  events: {},
+  events: {
+    'player:enter': (world, payload) => {
+      const { entityId, name, created } = payload as PlayerEnterEvent;
+      if (created) return;
+      const stall = world.query(KIND).find((e) => stallOf(e)?.owner === name);
+      const due = stallOf(stall)?.till ?? 0;
+      if (stall && due) say(world, entityId, `Your stall has ${due}g to collect at ${stall.x}, ${stall.y}.`, 'good');
+    },
+  },
 });

@@ -35,3 +35,17 @@
   text-shadow: 0 0 3px #000, 0 1px 1px #000;
   white-space: nowrap;
 }
+
+.title-project {
+  display: grid;
+  gap: 7px;
+  border: 1px solid var(--gold-lo);
+  background: rgba(219, 162, 76, 0.06);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.title-project .section-title { margin: 0; }
+.title-links { display: flex; gap: 6px; }
+.title-project summary { cursor: pointer; color: var(--gold-hi); }
+.title-row-head .btn { margin-left: auto; margin-right: 8px; }

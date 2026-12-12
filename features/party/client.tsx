@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useRef } from 'react';
-import { defineClient, type ClientAPI, type EntityState } from '@game/shared';
-import { MAX_SIZE, type PartyTag, type Roster, type RosterMember } from './index.ts';
+import { defineClient, resolveWorld, type ClientAPI, type EntityState } from '@game/shared';
+import { MAX_SIZE, SHARE, SHARE_RANGE, type Rally, type PartyTag, type Roster, type RosterMember } from './index.ts';
 import './party.css';
 
 function useLive(client: ClientAPI): void {
@@ -47,11 +47,20 @@ function whereabouts(me: EntityState | undefined, m: RosterMember): string {
   if (!me || m.x === undefined || m.y === undefined) return '';
   if ((m.world ?? 'overworld') !== (me.world ?? 'overworld')) {
     const w = m.world ?? '';
-    return w.startsWith('dungeon:') ? 'in a cave' : w.startsWith('interior:') ? 'indoors' : 'elsewhere';
+    return w.startsWith('dungeon:') ? 'in a cave' : w.startsWith('interior:') ? 'indoors' : resolveWorld(w)?.name ?? 'elsewhere';
   }
   const dist = cheb(m.x, m.y, me.x, me.y);
   if (dist <= 3) return 'here';
   return `${dist} ${ARROWS[octant(m.x - me.x, m.y - me.y)]}`;
+}
+
+function meeting(me: EntityState | undefined, r: Rally): string {
+  const place = r.world.startsWith('dungeon:') ? 'Cave at ' + r.world.slice(8).split('/')[0]
+    : r.world.startsWith('interior:') ? 'Door at ' + r.world.slice(9)
+    : resolveWorld(r.world)?.name ?? r.world;
+  if (!me || (me.world ?? 'overworld') !== r.world) return place;
+  const d = cheb(r.x, r.y, me.x, me.y);
+  return d < 2 ? 'At meeting point' : `${d} tiles ${ARROWS[octant(r.x - me.x, r.y - me.y)]} · ${r.x}, ${r.y}`;
 }
 
 function MemberRow({ client, m, leader, mine, canKick }: { client: ClientAPI; m: RosterMember; leader: boolean; mine: boolean; canKick: boolean }) {
@@ -97,6 +106,7 @@ function PartyFrames({ client }: { client: ClientAPI }) {
           Leave
         </button>
       </div>
+      {party.rally && <span className="party-rally">⚑ {party.rally.objective}<br />{meeting(me, party.rally)}</span>}
       {party.members.map((m) => (
         <MemberRow
           key={m.name}
@@ -221,6 +231,15 @@ function PartyWindow({ client }: { client: ClientAPI }) {
               )}
             </div>
           ))}
+          <div className="section-title">Meeting point</div>
+          {party.rally ? <div>⚑ {party.rally.objective} · {meeting(me, party.rally)}</div>
+            : <div className="muted">The leader can mark a meeting point here.</div>}
+          {iLead && <div className="party-line">
+            <button type="button" className="btn small" onClick={() => send(client, 'party:rally', { mode: 'here' })}>Meet here</button>
+            {!!(me?.components.quests as {active?: unknown[]} | undefined)?.active?.length &&
+              <button type="button" className="btn small" onClick={() => send(client, 'party:rally', { mode: 'quest' })}>Share tracked quest here</button>}
+            {party.rally && <button type="button" className="btn small" onClick={() => send(client, 'party:rally', { mode: 'clear' })}>Clear</button>}
+          </div>}
           <button type="button" className="btn small party-leave" onClick={() => send(client, 'party:leave')}>
             Leave party
           </button>
@@ -237,7 +256,7 @@ function PartyWindow({ client }: { client: ClientAPI }) {
         return (
           <div key={e.id} className="party-line">
             <span>{nameOf(e)}</span>
-            <span className="muted">{d} tiles</span>
+            <span className="muted">{d} {d === 1 ? 'tile' : 'tiles'}</span>
             {same ? (
               <span className="muted">in your party</span>
             ) : taken ? (
@@ -256,8 +275,8 @@ function PartyWindow({ client }: { client: ClientAPI }) {
         );
       })}
       <p className="muted party-tip">
-        Party members within 30 tiles share experience and quest kills, and follow each other into caves. /p talks to the
-        party.
+        Stay alive within {SHARE_RANGE} tiles of a slain foe for {SHARE * 100}% XP and matching quest credit.
+        Enter the same cave together. Use /p to chat. Reconnect within five minutes to keep your spot.
       </p>
     </div>
   );

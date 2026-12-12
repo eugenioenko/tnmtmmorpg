@@ -9,6 +9,7 @@
     "world:reset": "node tools/reset-world.mjs",
     "create-feature": "node tools/create-feature.mjs",
     "bot": "node tools/bot.mjs",
+    "test:polish": "node tools/test-polish.ts",
     "test:village": "node tools/test-village.ts"
   },
   "devDependencies": {

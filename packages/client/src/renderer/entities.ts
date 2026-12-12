@@ -1,3 +1,4 @@
+import { landmark } from '../art/landmarks.ts';
 import { Container, Graphics, Rectangle, Sprite, Text, type FederatedPointerEvent } from 'pixi.js';
 import type { CraftingComponent, EntityState, ItemDropComponent } from '@game/shared';
 import { isStatsComponent } from '@game/shared';
@@ -64,9 +65,12 @@ interface RenderEntity {
   /** Visual position in tiles. */
   visX: number;
   visY: number;
+  hitUntil: number;
   lastHp: number | null;
   lastLevel: number | null;
   actor: boolean;
+  /** The pixel-art creature sheets include headroom for crowns and wings. */
+  creature: boolean;
   /** Drawn as a tree: a broad shadow, and see-through while you stand behind it. */
   tree: boolean;
 }
@@ -130,6 +134,7 @@ export class EntityRenderer {
   private hoveredId: number | null = null;
   private targetId: number | null = null;
   private readonly layer: Container;
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly floats: FloatingText[] = [];
 
   constructor(layer: Container) {
@@ -147,7 +152,7 @@ export class EntityRenderer {
           .stroke({ width: 3, color: render.marker });
         render.rect.ellipse(16, 24, 13, 6).stroke({ width: 1, color: render.marker });
       } else if (render.actor) {
-        render.rect.ellipse(16, 28, 10, 4).fill({ color: 0x000000, alpha: 0.22 });
+        render.rect.ellipse(16, 28, render.creature ? render.emoji.width * .28 : 10, 4).fill({ color: 0x000000, alpha: 0.22 });
       } else if (render.tree) {
         render.rect.ellipse(16, 28, 26, 8).fill({ color: 0x0b1a0c, alpha: 0.28 });
       }
@@ -172,7 +177,7 @@ export class EntityRenderer {
     }
     ring.visible = true;
     const color = targeted ? 0xff6b5a : 0xfff1c1;
-    ring.ellipse(16, 28, 15, 6).stroke({ width: 2, color, alpha: targeted ? 0.95 : 0.7 });
+    ring.ellipse(16, 28, render.creature ? render.emoji.width * .38 : 15, 6).stroke({ width: 2, color, alpha: targeted ? 0.95 : 0.7 });
   }
 
   /** Hit area spans the painted sprite as well as the tile, so tall art is clickable. */
@@ -182,6 +187,16 @@ export class EntityRenderer {
     const h = sprite.texture.height * absN(sprite.scale.y);
     const left = sprite.scale.x < 0 ? sprite.x - w : sprite.x - sprite.anchor.x * w;
     const top = sprite.y - sprite.anchor.y * h;
+    if (render.creature) {
+      // Ignore the transparent edges of the 32px cell, especially above short creatures.
+      render.container.hitArea = new Rectangle(left + w * .08, top + h * .22, w * .84, h * .78);
+      return;
+    }
+    // A roof can overlap a whole workshop. Only the entrance and its lintel receive clicks.
+    if (render.kind === 'buildings:door') {
+      render.container.hitArea = new Rectangle(-8, -TILE_SIZE, TILE_SIZE + 16, TILE_SIZE * 2);
+      return;
+    }
     const x0 = left < 0 ? left : 0;
     const y0 = top < -8 ? top : -8;
     const x1 = left + w > TILE_SIZE ? left + w : TILE_SIZE;
@@ -274,8 +289,10 @@ export class EntityRenderer {
       lastTileChange: -10000,
       visX: entity.x,
       visY: entity.y,
+      hitUntil: 0,
       lastHp: isStatsComponent(stats) ? stats.hp : null,
       lastLevel: isStatsComponent(stats) ? stats.level : null,
+      creature: !!entity.components.monster,
       actor:
         entity.kind === 'player' ||
         entity.kind === 'npc' ||
@@ -284,6 +301,14 @@ export class EntityRenderer {
     };
     render.textured = paintEntityArt(emoji, entity, render.art, now);
     const label = entity.components.label;
+    const frame = entityAppearance(entity)?.frame;
+    const detail = label === 'Wayside Inn' ? 'sign' : frame === 'objects/crop' ? 'sheaf' : undefined;
+    if (detail) {
+      const extra = new Sprite(landmark(detail));
+      extra.scale.set(2);
+      extra.position.set(detail === 'sign' ? 51 : -4, detail === 'sign' ? -36 : 8);
+      container.addChild(extra);
+    }
     if (typeof label === 'string' && label.length > 0) {
       const name = new Text({
         text: label,
@@ -465,6 +490,16 @@ export class EntityRenderer {
       const entity = byId.get(render.id);
       if (entity) {
         paintEntityArt(render.emoji, entity, render.art, now);
+        if (render.hitUntil) {
+          const left = (render.hitUntil - now) / 145;
+          if (left > 0) {
+            render.emoji.tint = 0xffa48f;
+            if (!this.reducedMotion.matches) render.emoji.x += left > .5 ? -2 : 1;
+          } else {
+            render.hitUntil = 0;
+            render.emoji.tint = entity.components.monster ? 0xffffff : entityAppearance(entity)?.tint ?? 0xffffff;
+          }
+        }
         const tree = isTreeArt(entity);
         if (tree !== render.tree) {
           render.tree = tree;
@@ -504,7 +539,33 @@ export class EntityRenderer {
       }
     }
 
+    this.arrangeLabels(local);
     this.animateFloats(now, dtMs);
+  }
+
+  /** Resolve collisions in world pixels, so panning the camera never changes priority. */
+  private arrangeLabels(local: RenderEntity | undefined): void {
+    const labels: { render: RenderEntity; label: Text; priority: number }[] = [];
+    for (const render of this.entities.values()) {
+      const label = render.nameLabel;
+      if (!label) continue;
+      const dx = local ? absN(render.tileX - local.tileX) : 0;
+      const dy = local ? absN(render.tileY - local.tileY) : 0;
+      const distance = dx > dy ? dx : dy;
+      const priority = render.id === this.hoveredId ? -2 : render.id === this.targetId ? -1 : distance;
+      label.visible = false;
+      if (priority <= 12 && render.frozenAt === null) labels.push({ render, label, priority });
+    }
+    labels.sort((a, b) => a.priority - b.priority || a.render.id - b.render.id);
+    const occupied: Rectangle[] = [];
+    if (local) occupied.push(new Rectangle(local.container.x, local.container.y - 14, 32, 46));
+    for (const { render, label } of labels) {
+      const rect = new Rectangle(render.container.x + label.x - label.width / 2 - 3,
+        render.container.y + label.y - label.height - 2, label.width + 6, label.height + 4);
+      if (occupied.some((other) => other.intersects(rect))) continue;
+      label.visible = true;
+      occupied.push(rect);
+    }
   }
 
   /** Stations with active crafting jobs get stacked progress bars. */
@@ -550,6 +611,7 @@ export class EntityRenderer {
         const delta = stats.hp - render.lastHp;
         const mine = entity.id === this.localEntityId;
         if (delta < 0) {
+          if (render.actor && render.textured) render.hitUntil = performance.now() + 145;
           this.floatText(render.visX, render.visY, String(-delta), mine ? 0xff5a4e : 0xffe9a8, mine ? 15 : 16);
         } else if (delta >= 2 && stats.hp < stats.maxHp + 1) {
           this.floatText(render.visX, render.visY, `+${delta}`, 0x7ee787, 13);
@@ -569,7 +631,7 @@ export class EntityRenderer {
       render.hpBar.visible = true;
       render.hpBar.clear();
       const width = TILE_SIZE - 2;
-      const top = render.emoji.y - render.emoji.anchor.y * render.emoji.height;
+      const top = render.emoji.y + (render.creature ? .15 : -render.emoji.anchor.y) * render.emoji.height;
       const y = (top < 0 ? top : 0) - 6;
       render.hpBar.roundRect(0, y, width + 2, 5, 2).fill({ color: 0x0d0a07, alpha: 0.85 });
       const raw = stats.hp / stats.maxHp;

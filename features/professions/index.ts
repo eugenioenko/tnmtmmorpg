@@ -153,7 +153,7 @@ function skillState(xp: number): SkillState {
   return { level, xp, prev: xpFor(level), next: xpFor(level < MAX_LEVEL ? level + 1 : level) };
 }
 
-const freshSkills = (): Skills => ({ mining: skillState(0), woodcutting: skillState(0) });
+export const freshSkills = (): Skills => ({ mining: skillState(0), woodcutting: skillState(0) });
 
 interface NodeComponent {
   resource: string;
@@ -331,11 +331,24 @@ function tickGathering(world: WorldAPI): void {
     const me = world.get(id);
     const target = world.get(g.targetId);
     const stats = me?.components.stats;
-    if (!me || !target || me.x !== g.x || me.y !== g.y || (isStatsComponent(stats) && stats.hp <= 0)) {
+    if (!me || (isStatsComponent(stats) && stats.hp <= 0)) {
+      stop(world, id);
+      continue;
+    }
+    if (!target || me.x !== g.x || me.y !== g.y || (me.world ?? OVERWORLD) !== (target.world ?? OVERWORLD) || cheb(me, target) > 1) {
+      tell(world, id, 'Work stopped. Stay beside the resource while gathering.', 'info');
       stop(world, id);
       continue;
     }
     if (clock < g.doneAt) continue;
+    // Another worker can take the last charge while this swing is in flight.
+    const current = resourceAt(target);
+    const tool = TOOL[g.resource.skill];
+    if (!current?.ready || current.resource !== g.resource || !has(me, tool.item)) {
+      tell(world, id, current?.ready ? `Work stopped. Keep a ${tool.name} in your pack.` : 'Someone gathered the last of it.', 'info');
+      stop(world, id);
+      continue;
+    }
     const left = world.give(id, g.resource.item, 1);
     if (left > 0) {
       tell(world, id, 'Your pack is full.', 'bad');

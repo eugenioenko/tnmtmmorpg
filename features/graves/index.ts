@@ -39,6 +39,7 @@ export interface MyGrave {
   /** Wall-clock ms when it opens to anyone, and when it crumbles. */
   opens: number;
   crumbles: number;
+  items: GraveItem[];
   count: number;
 }
 
@@ -105,11 +106,11 @@ function bury(world: WorldAPI, victimId: number, x: number, y: number, where: st
     else items.push({ itemId: s.itemId, count: s.count });
     return { itemId: '', count: 0 };
   });
-  if (items.length === 0) return;
+  if (items.length === 0) return say(world, victimId, 'No loose spoils. You kept your entire pack.');
   world.update(victimId, { inventory: { ...inv, slots } });
   const grave: GraveComponent = { owner: name, at: Date.now(), items };
   world.spawn('graves:grave', { x, y }, { 'graves:grave': grave, label: `${name}’s grave`, appearance: { emoji: '🪦', scale: 1.1 } }, where);
-  say(world, victimId, `Your spoils (${total(items)} items) lie on your grave. Reclaim them within ${OPEN_MS / 60_000} minutes, before anyone else can.`, 'bad');
+  say(world, victimId, `Your grave holds ${total(items)} items. You and your party have ${OPEN_MS / 60_000} minutes before it opens to everyone.`, 'bad');
 }
 
 function reclaim(world: WorldAPI, id: number, targetId: unknown): void {
@@ -120,6 +121,10 @@ function reclaim(world: WorldAPI, id: number, targetId: unknown): void {
   if (!me || !target || !grave || !name) return;
   if ((me.world ?? OVERWORLD) !== (target.world ?? OVERWORLD)) return;
   if ((me.x - target.x) ** 2 > 1 || (me.y - target.y) ** 2 > 1) return;
+  if (Date.now() - grave.at >= CRUMBLE_MS) {
+    world.despawn(target.id);
+    return say(world, id, 'The grave has crumbled.', 'bad');
+  }
   const mine = grave.owner === name;
   const owner = world.query('player').find((p) => nameOf(p) === grave.owner);
   const party = partyOf(me) !== undefined && partyOf(me) === partyOf(owner);
@@ -135,6 +140,7 @@ function reclaim(world: WorldAPI, id: number, targetId: unknown): void {
   }
   if (left.length === 0) world.despawn(target.id);
   else world.update(target.id, { 'graves:grave': { ...grave, items: left } });
+  if (owner && !mine && taken > 0) say(world, owner.id, `${name} took ${taken} items from your grave.`);
   const whose = mine ? 'your belongings' : `${grave.owner}’s belongings`;
   if (taken === 0) return say(world, id, 'Your pack is too full to take anything.', 'bad');
   say(world, id, `You reclaim ${whose} (${taken} item${taken > 1 ? 's' : ''})${left.length ? '; your pack is full, the rest remains' : ''}.`, 'good');
@@ -159,7 +165,7 @@ function refresh(world: WorldAPI): void {
     const g = graveOf(e);
     const next: MyGrave | undefined =
       e && g
-        ? { x: e.x, y: e.y, world: e.world ?? OVERWORLD, opens: g.at + OPEN_MS, crumbles: g.at + CRUMBLE_MS, count: total(g.items) }
+        ? { x: e.x, y: e.y, world: e.world ?? OVERWORLD, opens: g.at + OPEN_MS, crumbles: g.at + CRUMBLE_MS, count: total(g.items), items: g.items }
         : undefined;
     if (JSON.stringify(p.components['graves:mine'] ?? null) === JSON.stringify(next ?? null)) continue;
     world.update(p.id, { 'graves:mine': next });

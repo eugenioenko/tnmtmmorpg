@@ -119,6 +119,7 @@ interface Cast {
   targetId?: number;
   x: number;
   y: number;
+  world?: string;
   doneAt: number;
 }
 
@@ -237,7 +238,7 @@ function cast(world: WorldAPI, id: number, args: unknown): void {
   state.gcd = GCD;
   if (ability.cast > 0) {
     const n = ++castSeq;
-    casts.set(id, { ability, targetId, x: me.x, y: me.y, doneAt: clock + ability.cast });
+    casts.set(id, { ability, targetId, world: me.world, x: me.x, y: me.y, doneAt: clock + ability.cast });
     state.casting = { n, ability: ability.id, label: ability.name, ms: ability.cast * 100 };
     world.update(id, { 'classes:state': state });
     return;
@@ -327,14 +328,16 @@ function nameOf(e: EntityState): string {
 function tickCasts(world: WorldAPI): void {
   for (const [id, c] of [...casts]) {
     const me = world.get(id);
-    if (!me || !alive(me) || me.x !== c.x || me.y !== c.y) {
+    const moved = me && (me.x !== c.x || me.y !== c.y || me.world !== c.world);
+    const problem = me && clock >= c.doneAt ? check(world, me, c.ability, c.targetId) : undefined;
+    if (!me || !alive(me) || moved || problem) {
       casts.delete(id);
       if (me) {
         const state = stateOf(me);
         state.mana = state.mana + c.ability.cost > state.maxMana ? state.maxMana : state.mana + c.ability.cost;
         delete state.casting;
         world.update(id, { 'classes:state': state });
-        tell(world, id, `${c.ability.name} interrupted.`, 'bad');
+        tell(world, id, `${c.ability.name} interrupted. ${problem ?? 'Stand still while casting.'} Cost refunded.`, 'bad');
       }
       continue;
     }

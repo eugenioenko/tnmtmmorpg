@@ -34,7 +34,7 @@ const stop = (e: KeyboardEvent<HTMLInputElement>): void => {
 const RANK_LABEL: Record<Rank, string> = { leader: 'Leader', officer: 'Officer', member: 'Member' };
 
 function seen(m: RosterMember): string {
-  if (m.online) return 'online';
+  if (m.online) return m.activity ?? 'online';
   if (!m.seen) return 'away';
   const h = ((Date.now() - m.seen) / 3_600_000) | 0;
   if (h < 1) return 'within the hour';
@@ -124,6 +124,9 @@ function GuildWindow({ client }: { client: ClientAPI }) {
               <span className="guild-member-name">{m.name}</span>
               {m.level !== undefined && <span className="guild-level">{m.level}</span>}
               <span className="guild-seen muted">{seen(m)}</span>
+              {!self && m.playerId !== undefined && m.activity !== 'in party' && (
+                <button className="btn small" type="button" onClick={() => send(client, 'party:invite', { targetId: m.playerId })}>Invite to party</button>
+              )}
               {lead && m.rank !== 'leader' && (
                 <button type="button" className="btn small" title={m.rank === 'officer' ? `Make ${m.name} leader (you become an officer)` : `Make ${m.name} an officer`} onClick={() => send(client, 'guilds:promote', { name: m.name })}>
                   {m.rank === 'officer' ? 'Make leader' : 'Promote'}

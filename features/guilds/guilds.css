@@ -27,6 +27,7 @@
 .guild-members { display: flex; flex-direction: column; gap: 2px; max-height: 46vh; overflow-y: auto; }
 
 .guild-member {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 6px;

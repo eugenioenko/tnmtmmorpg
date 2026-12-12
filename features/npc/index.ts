@@ -641,7 +641,7 @@ export function createNPCSystem(): (world: WorldAPI, delta: number) => void {
       // 1. SPATIAL SLEEPING — the whole point. With no player within the
       //    activation radius this NPC costs nothing: no AI, no path search,
       //    not even a log line.
-      if (!world.hasPlayerNear(entity.x, entity.y, NPC_ACTIVATION_RADIUS)) {
+      if (!world.hasPlayerNear(entity.x, entity.y, NPC_ACTIVATION_RADIUS, entity.world)) {
         if (!sleeping.has(entity.id)) {
           sleeping.add(entity.id);
           console.log(
@@ -657,7 +657,8 @@ export function createNPCSystem(): (world: WorldAPI, delta: number) => void {
 
       // Timers persist across restarts while the tick counter restarts at 0:
       // clamp stale future timestamps so a restored NPC acts immediately.
-      if (movement.nextMoveTick > tick) movement.nextMoveTick = tick;
+      // Preserve normal cooldowns. Only a deadline beyond a full interval can be stale.
+      if (movement.nextMoveTick > tick + moveInterval(movement.speed)) movement.nextMoveTick = tick;
       if (npc.lastActionTick > tick) npc.lastActionTick = tick;
 
       // 2. AI DISPATCH. `entity` is a detached copy; the behaviour mutates
@@ -720,7 +721,7 @@ export default definePlugin({
       const entity = world.get(event.targetId);
       if (!entity) return; // despawned before the bus flush
       const npc = entity.components.npc;
-      if (!isNPCComponent(npc) || npc.state === 'chasing') return;
+      if (!isNPCComponent(npc) || npc.state === 'chasing' || npc.target !== undefined) return;
       world.update(event.targetId, {
         npc: {
           ...npc,

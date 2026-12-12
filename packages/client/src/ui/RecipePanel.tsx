@@ -28,25 +28,73 @@ export function RecipePanel({ rt }: { rt: HudRuntime }) {
   const jobs = crafting ? [...crafting.activeJobs, ...crafting.queue] : [];
 
   if (!station) {
-    return <div className="muted">Stand beside a crafting station to see what it can make.</div>;
+    const kinds = new Set(allRecipes().map((recipe) => recipe.station));
+    const nearby = player
+      ? rt.game
+          .latestSnapshot()
+          ?.entities.filter((e) => kinds.has(e.kind))
+          .sort((a, b) => distance(player, a) - distance(player, b))
+          .slice(0, 5)
+      : [];
+    return (
+      <>
+        <div className="muted">
+          Stand beside a station to work. Press P for a guide to the village workshops.
+        </div>
+        {player &&
+          nearby?.map((e) => (
+            <div key={e.id} className="recipe">
+              {entityName(e)} · {distance(player, e)} tiles{' '}
+              {e.y < player.y ? 'N' : e.y > player.y ? 'S' : ''}
+              {e.x < player.x ? 'W' : e.x > player.x ? 'E' : ''} ({e.x}, {e.y})
+            </div>
+          ))}
+      </>
+    );
   }
   return (
     <>
       <div className="section-title">{entityName(station)}</div>
       {recipes.length === 0 && <div className="muted">This station has no recipes.</div>}
       {recipes.map((recipe) => {
-        const affordable = canAfford(inventory, recipe);
+        const missing = shortages(inventory, recipe.inputs);
+        const affordable = !missing.some(Boolean);
+        const batch =
+          affordable &&
+          !shortages(inventory, [...recipe.inputs, ...recipe.inputs, ...recipe.inputs]).some(
+            Boolean,
+          );
+        const craft = () =>
+          sendIntent({
+            t: 'intent',
+            kind: 'craft',
+            recipeId: recipe.id,
+            stationEntityId: station.id,
+          });
         return (
           <div key={recipe.id} className="recipe">
             <div className="recipe-head">
               <span className="recipe-name">{recipeName(recipe)}</span>
+              {batch && (
+                <button
+                  type="button"
+                  className="btn small"
+                  title="Queue three crafts"
+                  onClick={(event) => {
+                    for (let i = 0; i < 3; i++) craft();
+                    event.currentTarget.blur();
+                  }}
+                >
+                  ×3
+                </button>
+              )}
               <button
                 type="button"
                 className="btn small"
                 disabled={!affordable}
                 title={affordable ? undefined : 'missing ingredients'}
                 onClick={(event) => {
-                  sendIntent({ t: 'intent', kind: 'craft', recipeId: recipe.id, stationEntityId: station.id });
+                  craft();
                   event.currentTarget.blur();
                 }}
               >
@@ -57,9 +105,9 @@ export function RecipePanel({ rt }: { rt: HudRuntime }) {
               {recipe.inputs.length === 0
                 ? 'No ingredients'
                 : recipe.inputs
-                    .map((input) => {
+                    .map((input, i) => {
                       const { emoji, text } = inputSummary(input);
-                      return `${input.count}× ${emoji} ${text}`;
+                      return `${emoji} ${text} ${input.count - missing[i]}/${input.count}${missing[i] ? ` (need ${missing[i]})` : ''}`;
                     })
                     .join(', ')}{' '}
               · {(recipe.ticks / 10).toFixed(1)}s
@@ -71,6 +119,7 @@ export function RecipePanel({ rt }: { rt: HudRuntime }) {
       {jobs.length > 0 && (
         <>
           <div className="section-title">In progress</div>
+          <div className="muted">Stay online with pack space. Overflow drops on the ground.</div>
           {jobs.map((job, index) => {
             const recipe = allRecipes().find((r) => r.id === job.recipeId);
             const owned = player !== null && job.crafterEntityId === player.id;
@@ -91,7 +140,12 @@ export function RecipePanel({ rt }: { rt: HudRuntime }) {
                       type="button"
                       className="btn small danger"
                       onClick={(event) => {
-                        sendIntent({ t: 'intent', kind: 'cancelCraft', jobIndex, stationEntityId: station.id });
+                        sendIntent({
+                          t: 'intent',
+                          kind: 'cancelCraft',
+                          jobIndex,
+                          stationEntityId: station.id,
+                        });
                         event.currentTarget.blur();
                       }}
                     >
@@ -176,14 +230,14 @@ function collect(game: Game): PanelData {
 }
 
 /**
- * True when the player's inventory can supply every input of the recipe.
+ * Missing quantities in input order, including repeated jobs.
  * Mirrors the server's matching: exact id, or any item carrying the tag.
  * Reserved slots prevent one stack from satisfying two inputs.
  */
-function canAfford(inventory: InventoryComponent | null, recipe: RecipeDef): boolean {
-  if (!inventory) return false;
+function shortages(inventory: InventoryComponent | null, inputs: RecipeInput[]): number[] {
+  if (!inventory) return inputs.map((input) => input.count);
   const reserved = new Map<number, number>(); // slot index -> count already committed
-  for (const input of recipe.inputs) {
+  return inputs.map((input) => {
     let need = input.count;
     for (let i = 0; i < inventory.slots.length && need > 0; i++) {
       const slot = inventory.slots[i];
@@ -199,9 +253,8 @@ function canAfford(inventory: InventoryComponent | null, recipe: RecipeDef): boo
       need -= take;
       reserved.set(i, (reserved.get(i) ?? 0) + take);
     }
-    if (need > 0) return false;
-  }
-  return true;
+    return need;
+  });
 }
 
 /** Human-readable name of a recipe: what it produces. */
@@ -220,7 +273,7 @@ function inputSummary(input: RecipeInput): { emoji: string; text: string } {
     return { emoji: emojiForItem(input.id, def?.tags), text: def?.name ?? input.id };
   }
   if (input.tag !== undefined) {
-    return { emoji: emojiForItem('', [input.tag]), text: `any '${input.tag}'` };
+    return { emoji: '', text: `any ${input.tag}` };
   }
   return { emoji: '❔', text: '???' };
 }

@@ -16,7 +16,23 @@ const api = createWorldApi({
   log: () => {},
 });
 for (const _step of buildVillage(api)) void _step;
-portals.systems?.[0].fn(api, 0.1);
+let writes = 0;
+let reads = 0;
+const portalApi = {
+  ...api,
+  getSet(key: string, value?: string) {
+    if (value === undefined) reads++;
+    else writes++;
+    return api.getSet(key, value);
+  },
+};
+for (let i = 0; i < 100; i++) portals.systems![0].fn(portalApi, 0.1);
+assert.equal(writes, 1);
+assert.equal(reads, 1);
+const restarted = { ...portalApi };
+for (let i = 0; i < 100; i++) portals.systems![0].fn(restarted, 0.1);
+assert.equal(writes, 1);
+assert.equal(reads, 2);
 const doors = api.query('door').filter((e) => e.kind === 'buildings:door');
 const pads = api.query('portal').filter((e) => e.world === 'overworld');
 assert.equal(doors.length, 4);

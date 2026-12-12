@@ -51,7 +51,13 @@ interface Species {
   elite?: boolean;
 }
 
-const SPECIES: Species[] = [
+export const SPECIES: Species[] = [
+  { id: 'boar', name: 'Briar Boar', title: 'Tusker', creature: 'sheep', tint: 0xa76342, level: 3, hp: 64, atk: 13, def: 3, speed: 0.32, aggro: 5, xp: 33, gold: [3, 6], loot: [['bestiary:fang', 0.65]], worlds: [OVERWORLD] },
+  { id: 'bat', name: 'Duskwing', title: 'Skirmisher', creature: 'chicken', tint: 0xba81ef, level: 2, hp: 34, atk: 9, def: 1, speed: 0.5, aggro: 5, xp: 19, gold: [1, 4], loot: [['bestiary:fang', 0.45]], worlds: [OVERWORLD] },
+  { id: 'crab', name: 'Reefbreaker', title: 'Reef Warden', creature: 'sheep', tint: 0xee6666, level: 7, hp: 175, atk: 28, def: 14, speed: 0.22, aggro: 5, xp: 126, gold: [9, 20], loot: [['bestiary:pearl', 0.45]], worlds: ['water'] },
+  { id: 'golem', name: 'Kiln Giant', title: 'Molten Guardian', creature: 'sheep', tint: 0xff8044, level: 10, hp: 265, atk: 36, def: 15, speed: 0.2, aggro: 6, xp: 210, gold: [20, 34], loot: [['bestiary:ember_fang', 0.8]], worlds: ['fire'] },
+  { id: 'adder', name: 'Orchid Adder', title: 'Venom Spitter', creature: 'dog', tint: 0x66cc77, level: 7, hp: 128, atk: 27, def: 6, speed: 0.33, aggro: 6, xp: 125, gold: [9, 18], loot: [['bestiary:venom_gland', 0.8]], worlds: ['verdant'] },
+  { id: 'icebat', name: 'Rimewing', title: 'Glacier Skirmisher', creature: 'chicken', tint: 0x88eeff, level: 8, hp: 145, atk: 28, def: 6, speed: 0.5, aggro: 6, xp: 142, gold: [11, 22], loot: [['bestiary:frost_pelt', 0.4]], worlds: ['snow'] },
   { id: 'hen', name: 'Feral Hen', title: 'Fowl', creature: 'chicken', tint: 0xf0d9a8, level: 1, hp: 22, atk: 7, def: 0, speed: 0.34, aggro: 3, xp: 9, gold: [0, 3], loot: [['bestiary:feather', 0.7]], worlds: [OVERWORLD] },
   { id: 'wolf', name: 'Grey Wolf', title: 'Beast', creature: 'dog', tint: 0xa7adbb, level: 2, hp: 45, atk: 10, def: 2, speed: 0.34, aggro: 4, xp: 20, gold: [2, 6], loot: [['bestiary:wolf_pelt', 0.55], ['bestiary:fang', 0.25]], worlds: [OVERWORLD] },
   { id: 'ram', name: 'Wild Ram', title: 'Beast', creature: 'sheep', tint: 0xd8c7a0, level: 3, hp: 75, atk: 14, def: 5, speed: 0.25, aggro: 4, xp: 32, gold: [3, 9], loot: [['bestiary:ram_horn', 0.5], ['bestiary:wool', 0.6]], worlds: [OVERWORLD] },
@@ -90,6 +96,12 @@ export interface MonsterComponent {
   boss?: boolean;
   /** A player who hit it from outside its aggro range; it turns on them. */
   provokedBy?: number;
+  warning?: Warning;
+  cooldown?: number;
+  retreat?: number;
+  fled?: boolean;
+  patrol?: number;
+  pattern?: number;
 }
 
 /** Players this close to the world centre are in the village: nothing spawns there. */
@@ -212,12 +224,16 @@ function spawnScaled(world: WorldAPI, req: SpawnRequest): number | undefined {
   const level = asked < 1 ? 1 : asked > 30 ? 30 : asked;
   const ordinary = SPECIES.filter((s) => !s.elite);
   const fit = ordinary.filter((s) => s.level <= level && s.level >= level - 4);
-  const pool = fit.length > 0 ? fit : [ordinary.reduce((a, b) => (a.level <= b.level ? a : b))];
+  // At depth draw from experienced species across worlds, even beyond the roster's native levels.
+  const pool = level >= 12 ? ordinary.filter((s) => s.level >= 5) : fit;
   const species = pool[floor(world.rng() * pool.length)];
   const gap = level > species.level ? level - species.level : 0;
   const boss = typeof req.boss?.name === 'string';
   const grow = 1 + 0.22 * gap;
-  const hp = floor(species.hp * grow * (boss ? 4.5 : 1));
+  // Keep later encounters within a similar number of actions across species.
+  const bulk = species.def >= 12 ? 1.18 : species.speed >= .4 ? .86 : 1;
+  const hp = level >= 12 ? floor((70 + 16 * level) * bulk * (boss ? 3.2 : 1))
+    : floor(species.hp * grow * (boss ? 4.5 : 1));
   const reward = (1 + 0.25 * gap) * (boss ? 6 : 1);
   return world.spawn(
     'bestiary:monster',
@@ -228,7 +244,7 @@ function spawnScaled(world: WorldAPI, req: SpawnRequest): number | undefined {
       stats: {
         hp,
         maxHp: hp,
-        atk: floor(species.atk * (1 + 0.12 * gap) * (boss ? 1.3 : 1)),
+        atk: floor((level >= 12 ? 14 + 2 * level : species.atk * (1 + 0.12 * gap)) * (boss ? 1.3 : 1)),
         def: species.def + gap + (boss ? 4 : 0),
         level,
       },
@@ -256,27 +272,146 @@ function spawnScaled(world: WorldAPI, req: SpawnRequest): number | undefined {
 /** Monsters nobody is near any more go back to wherever monsters go. */
 function cull(world: WorldAPI): void {
   for (const m of world.query('monster')) {
+    // Owners of instanced encounters control their lifetime, including wipe recovery.
+    if (isCarvedWorld(resolveWorld(m.world ?? OVERWORLD))) continue;
     if (!world.hasPlayerNear(m.x, m.y, CULL_RADIUS, m.world)) world.despawn(m.id);
   }
 }
 
+const directions: Direction[] = ['n', 'e', 's', 'w'];
+const center = { x: WORLD_CENTER_X, y: WORLD_CENTER_Y };
+function sanctuary(x: number, y: number, world?: string): boolean {
+  return (world ?? OVERWORLD) === OVERWORLD && cheb({ x, y }, center) < SAFE_RADIUS;
+}
+
+function canStep(world: WorldAPI, e: EntityState, x: number, y: number): boolean {
+  return !sanctuary(x, y, e.world) && world.walkable(x, y, e.world);
+}
+
+/** Prefer straight routes. Search a small local patch only at a blocked corner. */
 function stepToward(world: WorldAPI, e: EntityState, tx: number, ty: number): Direction | undefined {
   const dx = tx - e.x;
   const dy = ty - e.y;
-  const horizontal: Direction | undefined = dx > 0 ? 'e' : dx < 0 ? 'w' : undefined;
-  const vertical: Direction | undefined = dy > 0 ? 's' : dy < 0 ? 'n' : undefined;
-  const order = abs(dx) >= abs(dy) ? [horizontal, vertical] : [vertical, horizontal];
-  for (const dir of order) {
-    if (!dir) continue;
+  if (!dx && !dy) return;
+  const h: Direction = dx > 0 ? 'e' : 'w';
+  const v: Direction = dy > 0 ? 's' : 'n';
+  for (const dir of abs(dx) >= abs(dy) ? [h, v] : [v, h]) {
     const d = DELTA[dir];
-    if (world.walkable(e.x + d.x, e.y + d.y, e.world)) return dir;
+    if ((dx * d.x + dy * d.y) > 0 && canStep(world, e, e.x + d.x, e.y + d.y)) return dir;
   }
-  // Blocked both ways: try sidestepping so a wall corner does not pin it.
-  for (const dir of ['n', 'e', 's', 'w'] as Direction[]) {
-    const d = DELTA[dir];
-    if (world.walkable(e.x + d.x, e.y + d.y, e.world) && world.rng() < 0.5) return dir;
+  const seen = new Set([e.y * world.width + e.x]);
+  const queue: { x: number; y: number; first?: Direction }[] = [{ x: e.x, y: e.y }];
+  for (let i = 0; i < queue.length && i < 24; i++) {
+    const cur = queue[i];
+    for (const dir of directions) {
+      const x = cur.x + DELTA[dir].x;
+      const y = cur.y + DELTA[dir].y;
+      const key = y * world.width + x;
+      if (seen.has(key) || !canStep(world, e, x, y)) continue;
+      seen.add(key);
+      const first = cur.first ?? dir;
+      if (abs(tx - x) + abs(ty - y) < abs(dx) + abs(dy)) return first;
+      queue.push({ x, y, first });
+    }
   }
-  return undefined;
+}
+
+export interface Warning {
+  label: string;
+  tiles: { x: number; y: number }[];
+  left: number;
+  duration: number;
+}
+
+function warningFor(world: WorldAPI, e: EntityState, target: EntityState, m: MonsterComponent): Warning | undefined {
+  const dist = cheb(e, target);
+  const tiles: Warning['tiles'] = [];
+  let label = '';
+  const stats = e.components.stats;
+  if (m.boss && isStatsComponent(stats) && stats.level >= 12 && dist <= 4) {
+    // Break a cross by stepping diagonally. A ring leaves the guardian's feet safe.
+    const count = stats.level >= 24 ? 3 : 2;
+    const pattern = (m.pattern ?? 0) % count;
+    label = ['Cross', 'Ring', 'Echo'][pattern];
+    for (let dx = -4; dx <= 4; dx++) for (let dy = -4; dy <= 4; dy++) {
+      const x = e.x + dx, y = e.y + dy;
+      const onCross = !dx || !dy;
+      const onRing = (abs(dx) > 1 || abs(dy) > 1) && abs(dx) <= 3 && abs(dy) <= 3;
+      const nearTarget = abs(target.x - x) <= 1 && abs(target.y - y) <= 1;
+      if ((pattern === 0 ? onCross : pattern === 1 ? onRing : nearTarget) && canStep(world, e, x, y)) tiles.push({ x, y });
+    }
+    m.pattern = (pattern + 1) % count;
+  } else if (m.species === 'adder' && dist <= 4) {
+    label = 'Venom';
+    tiles.push({ x: target.x, y: target.y });
+  } else if (['boar', 'thorn_ram', 'cinder_ram'].includes(m.species) && dist <= 4 && (e.x === target.x || e.y === target.y)) {
+    label = 'Rush';
+    const dx = target.x === e.x ? 0 : target.x < e.x ? -1 : 1;
+    const dy = target.y === e.y ? 0 : target.y < e.y ? -1 : 1;
+    for (let i = 1; i <= 4; i++) {
+      const x = e.x + dx * i, y = e.y + dy * i;
+      if (!canStep(world, e, x, y)) break;
+      tiles.push({ x, y });
+    }
+    if (tiles.length < dist) return;
+  } else if ((m.boss || ['golem', 'crab', 'yeti_ram'].includes(m.species)) && dist <= 2) {
+    label = 'Slam';
+    for (let x = e.x - 2; x <= e.x + 2; x++) for (let y = e.y - 2; y <= e.y + 2; y++) {
+      if (canStep(world, e, x, y)) tiles.push({ x, y });
+    }
+  }
+  if (!tiles.length) return;
+  const duration = m.boss || label === 'Slam' ? 16 : 12;
+  return { label, tiles, left: duration, duration };
+}
+
+/** Telegraph fixed tiles. A warning suppresses ordinary contact damage, including on resolution. */
+function tactics(world: WorldAPI, e: EntityState, nearby: EntityState[], target: EntityState, m: MonsterComponent): boolean {
+  const npc = e.components.npc as NPCComponent;
+  const legs = e.components.movement as MovementComponent;
+  const stats = e.components.stats;
+  const save = () => world.update(e.id, { monster: m });
+  if (m.cooldown) { m.cooldown--; save(); }
+  if (!m.warning && !m.cooldown) m.warning = warningFor(world, e, target, m);
+  if (m.warning) {
+    npc.state = 'winding';
+    legs.dir = undefined;
+    const w = m.warning;
+    if (--w.left <= 0) {
+      for (const p of nearby) {
+        if (p.kind !== 'player' || !w.tiles.some((t) => t.x === p.x && t.y === p.y)) continue;
+        world.emit('combat:strike', { attackerId: e.id, targetId: p.id, power: 1.45, range: 4 });
+      }
+      m.warning = undefined;
+      m.cooldown = 38;
+    }
+    save();
+    return true;
+  }
+  if (npc.state === 'winding') {
+    npc.state = 'recovering';
+    m.retreat = 6;
+  }
+  if (!m.fled && !m.boss && isStatsComponent(stats) && stats.hp * 3 <= stats.maxHp &&
+      ['bat', 'icebat', 'hound', 'hen'].includes(m.species)) {
+    m.fled = true;
+    m.retreat = 10;
+    npc.state = 'fleeing';
+  }
+  if (m.retreat) {
+    m.retreat--;
+    legs.dir = undefined;
+    if (npc.state === 'fleeing' && cheb(e, target) < 4) {
+      legs.dir = directions.find((dir) => {
+        const x = e.x + DELTA[dir].x, y = e.y + DELTA[dir].y;
+        return canStep(world, e, x, y) && abs(x-target.x)+abs(y-target.y) > abs(e.x-target.x)+abs(e.y-target.y);
+      });
+    }
+    save();
+    return true;
+  }
+  npc.state = 'chasing';
+  return false;
 }
 
 /**
@@ -291,19 +426,21 @@ function hunter(world: WorldAPI, entity: EntityState, nearby: EntityState[]): vo
   const species = SPECIES.find((s) => s.id === monster.species);
   const home = { x: monster.homeX, y: monster.homeY };
 
-  if (npc.state === 'chasing') {
+  if (['chasing', 'winding', 'recovering', 'fleeing'].includes(npc.state)) {
     const target = typeof npc.target === 'number' ? world.get(npc.target) : undefined;
     const tStats = target?.components.stats;
     const lost =
-      !target ||
+      !target || target.kind !== 'player' || sanctuary(target.x, target.y, target.world) ||
       (target.world ?? OVERWORLD) !== (entity.world ?? OVERWORLD) ||
       cheb(entity, home) > LEASH ||
       cheb(entity, target) > LEASH ||
       (isStatsComponent(tStats) && tStats.hp <= 0);
     if (!lost) {
+      if (tactics(world, entity, nearby, target, monster)) return;
       movement.dir = cheb(entity, target) <= 1 ? undefined : stepToward(world, entity, target.x, target.y);
       return;
     }
+    world.update(entity.id, { monster: { ...monster, provokedBy: undefined, warning: undefined, retreat: 0, cooldown: 0, fled: false } });
     npc.state = 'returning';
     npc.target = undefined;
   }
@@ -323,7 +460,7 @@ function hunter(world: WorldAPI, entity: EntityState, nearby: EntityState[]): vo
   if (typeof monster.provokedBy === 'number') {
     const attacker = world.get(monster.provokedBy);
     world.update(entity.id, { monster: { ...monster, provokedBy: undefined } });
-    if (attacker && (attacker.world ?? OVERWORLD) === (entity.world ?? OVERWORLD) && cheb(attacker, home) <= LEASH) {
+    if (attacker && !sanctuary(attacker.x, attacker.y, attacker.world) && (attacker.world ?? OVERWORLD) === (entity.world ?? OVERWORLD) && cheb(attacker, home) <= LEASH) {
       npc.state = 'chasing';
       npc.target = attacker.id;
       movement.dir = stepToward(world, entity, attacker.x, attacker.y);
@@ -332,18 +469,26 @@ function hunter(world: WorldAPI, entity: EntityState, nearby: EntityState[]): vo
   }
 
   const aggro = species?.aggro ?? 4;
-  const prey = nearby.find((e) => {
-    if (e.kind !== 'player') return false;
+  const prey = nearby.filter((e) => {
+    if (e.kind !== 'player' || sanctuary(e.x, e.y, e.world)) return false;
     const s = e.components.stats;
     return cheb(entity, e) <= aggro && (!isStatsComponent(s) || s.hp > 0);
-  });
+  }).sort((a,b) => cheb(a,entity) - cheb(b,entity) || a.id - b.id)[0];
   if (prey && cheb(prey, home) <= LEASH) {
     npc.state = 'chasing';
     npc.target = prey.id;
-    movement.dir = stepToward(world, entity, prey.x, prey.y);
+    if (!tactics(world, entity, nearby, prey, monster)) movement.dir = stepToward(world, entity, prey.x, prey.y);
     return;
   }
 
+  if (['wolf', 'alpha', 'bat', 'icebat'].includes(monster.species)) {
+    const index = monster.patrol ?? (entity.id % 4);
+    const d = DELTA[directions[index]];
+    const x = home.x + d.x * 3, y = home.y + d.y * 3;
+    movement.dir = canStep(world, entity, x, y) ? stepToward(world, entity, x, y) : undefined;
+    if (!movement.dir) world.update(entity.id, { monster: { ...monster, patrol: (index + 1) % 4 } });
+    return;
+  }
   if (npc.state === 'idle') {
     movement.dir = undefined;
     if (world.rng() < 0.04) npc.state = 'wandering';
@@ -359,9 +504,10 @@ function hunter(world: WorldAPI, entity: EntityState, nearby: EntityState[]): vo
     return;
   }
   if (!movement.dir || world.rng() < 0.3) {
-    const dirs: Direction[] = ['n', 'e', 's', 'w'];
-    movement.dir = dirs[floor(world.rng() * 4)];
+    movement.dir = directions[floor(world.rng() * 4)];
   }
+  const d = DELTA[movement.dir];
+  if (!canStep(world, entity, entity.x + d.x, entity.y + d.y)) movement.dir = undefined;
 }
 
 function rollLoot(world: WorldAPI, species: Species): { itemId: string; count: number }[] {
@@ -410,7 +556,7 @@ export default definePlugin({
       const victim = world.get(p.targetId);
       const monster = victim?.components.monster;
       const npc = victim?.components.npc as NPCComponent | undefined;
-      if (!victim || !isMonster(monster) || npc?.state === 'chasing') return;
+      if (!victim || !isMonster(monster) || npc?.target !== undefined) return;
       world.update(victim.id, { monster: { ...monster, provokedBy: p.sourceId } });
     },
     'bestiary:spawn': (world, payload) => {
@@ -460,7 +606,7 @@ export default definePlugin({
         gold,
         reason: `${name} defeated · +${xp} XP${loot ? ` · ${loot}` : ''}`,
       });
-      world.emit('bestiary:slain', { killerId: killer.id, species: species.id, name, world: ev.world, x: ev.x, y: ev.y, xp });
+      world.emit('bestiary:slain', { killerId: killer.id, species: species.id, speciesName: species.name, name, world: ev.world, x: ev.x, y: ev.y, xp });
     },
   },
 });

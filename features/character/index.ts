@@ -310,7 +310,7 @@ function respawn(world: WorldAPI, id: number, killerName: string): void {
   const lost = floor(r.c.gold * 0.1);
   r.c.gold -= lost;
   r.c.deaths += 1;
-  pushLog(r.c, `You were slain by ${killerName}${lost > 0 ? ` and dropped ${lost} gold` : ''}. You wake in the village.`, 'death');
+  pushLog(r.c, `Slain by ${killerName}. You wake in the village with your gear and XP. Lost ${lost} gold · ${r.c.gold} left.`, 'death');
   world.update(id, { character: r.c, stats: { ...r.s, hp: r.s.maxHp } });
   world.travel(id, OVERWORLD, RESPAWN.x, RESPAWN.y);
   lastHit.delete(id);

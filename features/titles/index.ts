@@ -1,4 +1,4 @@
-import { definePlugin, isStatsComponent, type EntityState, type WorldAPI } from '@game/shared';
+import { definePlugin, isStatsComponent, type EntityState, type PlayerEnterEvent, type WorldAPI } from '@game/shared';
 
 /**
  * Titles: deeds remembered. Each character keeps a tally of what they have
@@ -16,6 +16,8 @@ import { definePlugin, isStatsComponent, type EntityState, type WorldAPI } from 
  */
 
 export type Stat =
+  | 'species'
+  | 'hoards'
   | 'kills'
   | 'wolves'
   | 'hens'
@@ -45,6 +47,8 @@ export interface TitleDef {
 export interface Progress {
   counts: Partial<Record<Stat, number>>;
   earned: string[];
+  tracked?: string;
+  sightings?: Record<string, string>;
 }
 
 export interface Worn {
@@ -53,6 +57,8 @@ export interface Worn {
 }
 
 export const TITLES: TitleDef[] = [
+  { id: 'titles:fieldguide', text: 'Keeper of the Wilds', how: 'Defeat 12 different species across the realms', stat: 'species', need: 12 },
+  { id: 'titles:vault', text: 'Vault Seeker', how: 'Claim 3 hoards from level 12+ caves', stat: 'hoards', need: 3 },
   { id: 'titles:hunter', text: 'the Hunter', how: 'Slay 50 creatures', stat: 'kills', need: 50 },
   { id: 'titles:relentless', text: 'the Relentless', how: 'Slay 500 creatures', stat: 'kills', need: 500 },
   { id: 'titles:henbane', text: 'Bane of Hens', how: 'Slay 30 hens', stat: 'hens', need: 30 },
@@ -102,7 +108,7 @@ function live(e: EntityState, stat: Stat): number {
 }
 
 /** Record the tallies and hand out any titles they now earn. */
-function bump(world: WorldAPI, id: number, add: Partial<Record<Stat, number>>): void {
+function bump(world: WorldAPI, id: number, add: Partial<Record<Stat, number>>, species?: {id: string; name: string}): void {
   const e = world.get(id);
   if (!e || e.kind !== 'player') return;
   const prev = progressOf(e);
@@ -111,6 +117,8 @@ function bump(world: WorldAPI, id: number, add: Partial<Record<Stat, number>>): 
     if (LIVE.includes(k)) counts[k] = v > (counts[k] ?? 0) ? v : (counts[k] ?? 0);
     else counts[k] = (counts[k] ?? 0) + v;
   }
+  const sightings = species ? { ...prev.sightings, [species.id]: species.name } : prev.sightings;
+  if (sightings) counts.species = Object.keys(sightings).length;
   const earned = [...prev.earned];
   const fresh: TitleDef[] = [];
   for (const t of TITLES) {
@@ -119,7 +127,7 @@ function bump(world: WorldAPI, id: number, add: Partial<Record<Stat, number>>): 
       fresh.push(t);
     }
   }
-  const next: Progress = { counts, earned };
+  const next: Progress = { ...prev, counts, earned, sightings };
   if (JSON.stringify(next) === JSON.stringify(prev)) return;
   world.update(id, { 'titles:progress': next });
   for (const t of fresh) {
@@ -166,14 +174,38 @@ export default definePlugin({
     },
   ],
 
-  commands: [{ name: 'titles:wear', fn: (world, args, id) => wear(world, id, (args as { id?: unknown } | undefined)?.id ?? null) }],
+  commands: [
+    {
+      name: 'titles:track',
+      fn: (world, args, id) => {
+        const target = (args as { id?: unknown } | undefined)?.id;
+        const p = progressOf(world.get(id));
+        if (target !== null && !TITLES.some((t) => t.id === target && !p.earned.includes(t.id))) return;
+        world.update(id, { 'titles:progress': { ...p, tracked: target ?? undefined } });
+      },
+    },
+    { name: 'titles:wear', fn: (world, args, id) => wear(world, id, (args as { id?: unknown } | undefined)?.id ?? null) }],
 
   events: {
+    'player:enter': (world, payload) => {
+      const { entityId, created } = payload as PlayerEnterEvent;
+      if (created) return;
+      const p = progressOf(world.get(entityId));
+      const t = TITLES.find((t) => t.id === p.tracked);
+      if (!t) return;
+      const resume = p.earned.includes(t.id) ? 'Completed' : `${p.counts[t.stat] ?? 0}/${t.need} · ${t.how}`;
+      world.emit('character:grant', {entityId, reason: `🏅 ${t.text} · ${resume} (H)`, tone: 'quest'});
+    },
+    'dungeons:claimed': (world, payload) => {
+      const ev = payload as { entityId: number; level: number };
+      if (ev.level >= 12) bump(world, ev.entityId, { hoards: 1 });
+    },
     'bestiary:slain': (world, payload) => {
-      const ev = payload as { killerId?: unknown; species?: unknown; assist?: unknown };
+      const ev = payload as { killerId?: unknown; species?: unknown; speciesName?: string; assist?: unknown };
       if (typeof ev.killerId !== 'number' || ev.assist === true) return;
       const sp = typeof ev.species === 'string' ? ev.species : '';
-      bump(world, ev.killerId, { kills: 1, wolves: WOLVES.has(sp) ? 1 : 0, hens: HENS.has(sp) ? 1 : 0, elites: ELITES.has(sp) ? 1 : 0 });
+      bump(world, ev.killerId, { kills: 1, wolves: WOLVES.has(sp) ? 1 : 0, hens: HENS.has(sp) ? 1 : 0, elites: ELITES.has(sp) ? 1 : 0 },
+        sp ? { id: sp, name: ev.speciesName ?? sp } : undefined);
     },
     'omens:slain': (world, payload) => {
       const ev = payload as { entityId?: unknown };

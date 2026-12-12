@@ -120,7 +120,7 @@ function rise(world: WorldAPI): void {
     const dx = x - WORLD_CENTER_X;
     const dy = y - WORLD_CENTER_Y;
     const side = abs(dx) > abs(dy) ? (dx > 0 ? 'e' : 'w') : dy > 0 ? 's' : 'n';
-    const level = top + 2 < 4 ? 4 : top + 2;
+    const level = top >= 28 ? 30 : top < 2 ? 4 : top + 2;
     const o: Omen = {
       n: ++seq,
       name: NAMES[floor(world.rng() * NAMES.length)],
