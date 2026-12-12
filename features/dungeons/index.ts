@@ -50,7 +50,7 @@ interface Instance {
   level: number;
   copy: number;
   created: number;
-  members: Set<number>;
+  members: Map<string, number>;
   guardian: string;
   bossId?: number;
   cleared: boolean;
@@ -389,10 +389,10 @@ function enter(world: WorldAPI, playerId: number, args: unknown): void {
   const mine = [...instances.values()].filter((i) => i.caveId === cave.id);
   const party = partyIdOf(me);
   let inst =
-    mine.find((i) => i.members.has(playerId)) ??
+    mine.find((i) => i.members.has(claimKey(me))) ??
     (party === undefined
       ? undefined
-      : mine.find((i) => [...i.members].some((id) => partyIdOf(world.get(id)) === party))) ??
+      : mine.find((i) => [...i.members.values()].some((id) => partyIdOf(world.get(id)) === party))) ??
     mine.find((i) => !i.cleared && clock - i.created <= JOIN_WINDOW);
   if (!inst) {
     const copy = freeCopy(cave.x, cave.y);
@@ -409,7 +409,7 @@ function enter(world: WorldAPI, playerId: number, args: unknown): void {
       level: info.level,
       copy,
       created: clock,
-      members: new Set(),
+      members: new Map(),
       guardian: guardianOf(cave.x, cave.y)[0],
       cleared: false,
       looted: new Set(),
@@ -420,7 +420,7 @@ function enter(world: WorldAPI, playerId: number, args: unknown): void {
     instances.set(inst.id, inst);
     world.log(`opened ${inst.id} (${inst.name}, level ${inst.level}) for #${playerId}`);
   }
-  inst.members.add(playerId);
+  inst.members.set(claimKey(me), playerId);
   inst.emptySince = null;
   world.travel(playerId, inst.id, DUNGEON_ENTRY.x, DUNGEON_ENTRY.y);
   world.update(playerId, { 'dungeons:status': status(inst, me) });
@@ -501,7 +501,14 @@ function onKilled(world: WorldAPI, payload: unknown): void {
   const ev = payload as { victimId?: unknown; killerId?: unknown; world?: unknown };
   if (typeof ev.victimId !== 'number' || typeof ev.world !== 'string') return;
   const inst = instances.get(ev.world);
-  if (!inst || inst.cleared || ev.victimId !== inst.bossId) return;
+  if (!inst) return;
+  const victim = world.get(ev.victimId);
+  if (victim?.kind === 'player') {
+    world.update(victim.id, { 'dungeons:status': undefined });
+    say(world, victim.id, `You kept your pack. Return to ${inst.name} at ${inst.ex}, ${inst.ey}. It resets after ${EMPTY_TICKS / 10}s empty.`);
+    return;
+  }
+  if (inst.cleared || ev.victimId !== inst.bossId) return;
   inst.cleared = true;
   for (const id of inst.own) {
     const e = world.get(id);

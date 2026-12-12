@@ -54,7 +54,7 @@
 
 ## 7. Multiplayer, recovery and reasons to return
 
-- [ ] **7A · Shared adventures.** Clarify party objectives, shared credit, group location and guild activity. Make recovery from outdoor death and a failed cave understandable. Show what was kept, what can be reclaimed and relevant deadlines.
+- [x] **7A · Shared adventures.** Clarify party objectives, shared credit, group location and guild activity. Make recovery from outdoor death and a failed cave understandable. Show what was kept, what can be reclaimed and relevant deadlines.
 - [ ] **7B · Repeat sessions.** Help returning players resume a chosen project, check existing collections and titles, or organize a new group outing. Surface changes since logout without forcing a daily schedule. Repeat the baseline and review all phases together.
 
 **Playtest** — Use solo and party characters. Split up, reunite, reclaim a grave, reconnect and return to a saved project. At level 30 try two different activities across sessions. Check what remains engaging after the first reward.
@@ -86,3 +86,5 @@ The initial local walkthrough reached Brannoc and completed *A Word with the Cap
 **6A** — Opened fresh trades, cut down a tree, checked the XP milestone, and queued three jobs for six planks in Playwright. A farmhouse roof captured sawbench clicks. Limited door clicks to the doorway and retested. Simultaneous miners now split a finite supply correctly. All checks passed.
 
 **6B** — Piper bought two pine planks from offline Hazel at 4g each. After both reconnected Piper had 7g and two planks. Hazel collected 8g for 508g total, with one listed and six in her pack. Checked a Carrot Stew order. Full packs, repricing, escrow refunds and all automated checks passed.
+
+**7A** — Hazel invited Piper, shared the pinned investigation and regrouped after Piper reconnected. Reclaimed three planks from a seeded grave in Playwright. Simulations verified 30 vs 31 tiles, cross-world isolation, full-pack retries, expiry and cave re-entry under a new entity ID. All checks passed.

@@ -34,8 +34,15 @@ export interface RosterMember {
 }
 
 /** Everything the party frames show; private to its owner. */
+export interface Rally {
+  x: number;
+  y: number;
+  world: string;
+  objective: string;
+}
+
 export interface Roster {
-  party?: { id: number; leader: string; members: RosterMember[] };
+  party?: { id: number; leader: string; members: RosterMember[]; rally?: Rally };
   invite?: { from: string };
   outgoing?: { to: string };
 }
@@ -49,6 +56,7 @@ interface Party {
   id: number;
   leader: string;
   members: string[];
+  rally?: Rally;
 }
 
 interface Invite {
@@ -63,8 +71,8 @@ interface ChatOffer {
 }
 
 export const MAX_SIZE = 5;
-const SHARE_RANGE = 30;
-const SHARE = 0.6;
+export const SHARE_RANGE = 30;
+export const SHARE = 0.6;
 const INVITE_TICKS = 300;
 const OFFLINE_GRACE = 3000;
 const ROSTER_EVERY = 5;
@@ -260,6 +268,7 @@ function rosterFor(party: Party, online: Map<string, EntityState>): Roster['part
   return {
     id: party.id,
     leader: party.leader,
+    rally: party.rally,
     members: party.members.map((name) => {
       const e = online.get(keyOf(name));
       if (!e) return { name, online: false };
@@ -376,6 +385,26 @@ export default definePlugin({
   ],
 
   commands: [
+    {
+      name: 'party:rally',
+      fn: (world, args, id) => {
+        const me = world.get(id);
+        const name = nameOf(me);
+        const party = name && partyFor(name);
+        if (!me || !party || party.leader !== name) return;
+        const action = (args as { mode?: unknown } | undefined)?.mode;
+        if (action === 'clear') {
+          party.rally = undefined;
+          return;
+        }
+        const q = (me.components.quests as { active?: { title: string }[] } | undefined)?.active?.[0];
+        const cave = me.components['dungeons:status'] as { cave?: string } | undefined;
+        // Share a journal title only when explicitly requested by the leader.
+        const objective = action === 'quest' && q ? q.title : cave?.cave ?? 'Regroup';
+        party.rally = { x: me.x, y: me.y, world: me.world ?? OVERWORLD, objective };
+        tellParty(world, party, `${name} marked a meeting point for ${objective}. Open Party (O) for directions.`);
+      },
+    },
     {
       name: 'party:invite',
       fn: (world, args, entityId) => {

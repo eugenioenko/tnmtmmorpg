@@ -423,3 +423,97 @@ for (let i = 0; i < 2; i++)
 bus.flush();
 assert.equal(cash(), 7);
 console.log('Full packs, price changes, sales, skilled orders and canceled escrow passed');
+
+import party, { type Roster } from '../features/party/index.ts';
+import graves, { CRUMBLE_MS, type GraveComponent } from '../features/graves/index.ts';
+const leader = api.spawn('player', plaza, {
+  player: true,
+  character: { name: 'Hazel' },
+  quests: { active: [{ title: 'Salt Ledger' }] },
+});
+function group(action: string, id: number, args: unknown) {
+  party.commands!.find((c) => c.name === 'party:' + action)!.fn(supplyAPI, args, id);
+  for (let i = 0; i < 5; i++) party.systems![0].fn(supplyAPI, 0.1);
+}
+group('invite', leader, { targetId: buyer });
+group('respond', buyer, { accept: true });
+group('rally', leader, { mode: 'quest' });
+group('rally', buyer, { mode: 'clear' });
+assert.equal(
+  (api.get(buyer)!.components['party:roster'] as Roster).party?.rally?.objective,
+  'Salt Ledger',
+);
+let assists = 0;
+bus.on('bestiary:slain', (p) => {
+  if ((p as { assist: boolean }).assist) assists++;
+});
+function share(dx: number, where = 'overworld') {
+  api.travel(buyer, where, 5000 + dx, 5000);
+  party.events!['bestiary:slain'](supplyAPI, {
+    killerId: leader,
+    xp: 10,
+    species: 'hen',
+    ...plaza,
+  });
+  bus.flush();
+}
+share(31);
+share(1, 'water');
+assert.equal(assists, 0);
+share(30);
+assert.equal(assists, 1);
+assert.equal((api.get(buyer)!.components.character as CharacterComponent).xp, 6);
+api.travel(buyer, 'overworld', 5000, 5000);
+const burial = (realm: string) =>
+  graves.events!['combat:killed'](supplyAPI, {
+    victimId: buyer,
+    kind: 'player',
+    ...plaza,
+    world: realm,
+  });
+const graveList = () => api.query('graves:grave');
+const regain = (id: number, graveId: number) =>
+  graves.commands![0].fn(supplyAPI, { targetId: graveId }, id);
+const packOf = () => JSON.stringify(api.get(buyer)!.components.inventory);
+const originalPack = packOf();
+burial('dungeon:5000,5000/0');
+assert.equal(graveList().length, 0);
+assert.equal(packOf(), originalPack);
+burial('overworld');
+assert.equal(graveList().length, 1);
+const tomb = graveList()[0];
+assert.ok(!packOf().includes(plank));
+supplyAPI.give(buyer, 'professions:pickaxe', 1);
+regain(buyer, tomb.id);
+assert.ok(api.get(tomb.id));
+api.update(buyer, { inventory: { capacity: 1, slots: [{ itemId: '', count: 0 }] } });
+regain(buyer, tomb.id);
+regain(buyer, tomb.id);
+assert.equal(packOf(), originalPack);
+burial('overworld');
+const old = graveList()[0];
+api.update(old.id, {
+  'graves:grave': {
+    ...(old.components['graves:grave'] as GraveComponent),
+    at: Date.now() - CRUMBLE_MS,
+  },
+});
+regain(buyer, old.id);
+assert.ok(!api.get(old.id));
+assert.ok(!packOf().includes(plank));
+const door = api.spawn('dungeons:entrance', plaza, {
+  'dungeons:cave': { name: 'Test', level: 15 },
+});
+function goIn(id: number) {
+  caves.commands!.find((c) => c.name === 'dungeons:enter')!.fn(caveAPI, { targetId: door }, id);
+}
+goIn(buyer);
+const firstCopy = api.get(buyer)!.world!;
+caves.events!['combat:killed'](caveAPI, { victimId: buyer, kind: 'player', world: firstCopy });
+assert.ok(!api.get(buyer)!.components['dungeons:status']);
+api.despawn(buyer);
+for (let i = 0; i < 310; i++) caves.systems![0].fn(caveAPI, 0.1);
+const back = api.spawn('player', plaza, { player: true, character: { name: 'Piper' } });
+goIn(back);
+assert.equal(api.get(back)!.world, firstCopy);
+console.log('Party rally, XP radius, world isolation, grave limits and cave recovery passed');
