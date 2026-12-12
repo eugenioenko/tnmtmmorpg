@@ -56,13 +56,13 @@
 
 - [x] **7A · Shared adventures.** Clarify party objectives, shared credit, group location and guild activity. Make recovery from outdoor death and a failed cave understandable. Show what was kept, what can be reclaimed and relevant deadlines.
 - [x] **7B · Repeat sessions.** Help returning players resume a chosen project, check existing collections and titles, or organize a new group outing. Surface changes since logout without forcing a daily schedule. Repeat the baseline and review all phases together.
-- [ ] **7C · Final performance check.** Spread village path searches across updates, then repeat the baseline and compare rain with clear weather.
+- [x] **7C · Final performance check.** Spread village path searches across updates, remove repeated portal writes, supply the missing tab icon, then repeat the baseline and compare rain with clear weather.
 
 **Playtest** — Use solo and party characters. Split up, reunite, reclaim a grave, reconnect and return to a saved project. At level 30 try two different activities across sessions. Check what remains engaging after the first reward.
 
 ## Playtest record
 
-The initial local walkthrough reached Brannoc and completed *A Word with the Captain*. It exposed overlapping village labels and misleading gift text. The remaining checks above are planned until recorded here.
+The initial local walkthrough reached Brannoc and completed *A Word with the Captain*. It exposed overlapping village labels and misleading gift text. The notes below distinguish browser play from simulations and list outstanding checks.
 
 **1A** — In a disposable seed 42 world, created Hazel, opened Professions, reloaded, selected Hazel again and targeted a level 3 Wild Ram south of town. At 1280×720 the bar covered part of chat and the sawbench and farmhouse names ran together. The latter also occurred on desktop. The Professions window showed a lookup message on a new character. Baseline screenshots are in the local test folder `/tmp/tnmt-polish`. Typecheck, lint, server and village checks passed.
 
@@ -70,7 +70,7 @@ The initial local walkthrough reached Brannoc and completed *A Word with the Cap
 
 **2A** — Verified all 20 skins in a disposable encounter, including six reserved for 3B. Checked target rings, bars and click selection on a flying creature. The automated suite passed.
 
-**2B** — Visited the four destinations and returned through each pad in Playwright. Reviewed the village by daylight and the themed landings under ash and snow. Automated checks passed. A controlled rain comparison remains a visual follow-up.
+**2B** — Visited the four destinations and returned through each pad in Playwright. Reviewed the village by daylight and the themed landings under ash and snow. Automated checks passed. See 7C for the controlled rain comparison.
 
 **3A** — Spoke to Odo on his sawbench round in Playwright. Added pnpm test:polish with a deterministic walk across the storehouse, conversation pause, forge, storm shelter and sawbench. All checks passed.
 
@@ -91,3 +91,11 @@ The initial local walkthrough reached Brannoc and completed *A Word with the Cap
 **7A** — Hazel invited Piper, shared the pinned investigation and regrouped after Piper reconnected. Reclaimed three planks from a seeded grave in Playwright. Simulations verified 30 vs 31 tiles, cross-world isolation, full-pack retries, expiry and cave re-entry under a new entity ID. All checks passed.
 
 **7B** — At level 30, pinned Merchant, restarted, collected offline earnings and saw progress rise from 8 to 12. H opened the fishing journal. In rain a boar defeat added the first field record. Fixed cap XP display and checked the project switch. Old saves retain existing counts. Species and deep hoards count new events only. Checks and client build passed. Vite flagged the 1.14 MB main bundle. One town update took 6 ms against the 5 ms budget, prompting 7C.
+
+### Release review
+
+New creatures, landmarks, portal accents and the tab icon are original artwork under the repository license. The existing [temporary atlas](packages/client/src/art/harvest-moon/README.md) remains a separate rights issue before distribution.
+
+The browser runs used headed playwright-cli and disposable characters at selected levels. Automated encounters exercised the rest of the mechanics. A human playthrough from a fresh character through level 30, long-term pacing feedback, large guild load and dedicated muted or reduced-motion accessibility testing are still open. The roadmap checkboxes describe implementation.
+
+**7C** — Replayed the village and professions at 720p, checked 1080p, and compared clear skies with rain. The portal test covers 200 updates across two boots with a single write. No town or portal budget warnings recurred on the final rain run. Typecheck, lint, focused ESLint, polish, server, village and production build all passed. Backed up the original database, restarted the normal server and reopened Rowan through playwright-cli. The original world ran at 10 ticks per second. One lighting update took 9.4 ms. No system was disabled and the browser reported zero errors or warnings.

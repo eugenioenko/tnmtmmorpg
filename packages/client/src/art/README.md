@@ -6,4 +6,4 @@ Draw facing left in a 32 × 32 cell. Feet meet row 30, centered on column 16. Us
 
 Add a skin keyed by the monster's species. Check the two idle poses, four walking poses and a crowned variant. Preview at real size against grass and inside a dark cave. Gameplay stays on a one-tile footprint.
 
-Village stamps in `landmarks.ts` and the stone inlays and terrain details in `renderer/tilemap.ts` are also original. Stamps use a shared wood, iron and brass palette and the same foot line as creatures. All are presentation-only and work on existing saves.
+Village stamps in `landmarks.ts` and the stone inlays and terrain details in `renderer/tilemap.ts` are also original. The tab icon in `public/waystone.svg` is original pixel art. Stamps use a shared wood, iron and brass palette and the same foot line as creatures. All are presentation-only and work on existing saves.

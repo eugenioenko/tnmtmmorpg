@@ -74,6 +74,7 @@ export function stopAt(id: string, hour: number): Stop | undefined {
 
 const STEP_TICKS = 3;
 const BOX = 26;
+const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 const SEE_RANGE = 60;
 
 interface Walker {
@@ -137,22 +138,21 @@ function bfs(world: WorldAPI, from: EntityState, goal: [number, number]): [numbe
     if (k === target) break;
     const x = (k % size) + minX;
     const y = ((k / size) | 0) + minY;
-    for (const [dx, dy] of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ]) {
+    for (const [dx, dy] of STEPS) {
       const nx = x + dx;
       const ny = y + dy;
       if (!inside(nx, ny)) continue;
       const nk = key(nx, ny);
-      if (prev[nk] !== -2 || !world.walkable(nx, ny, OVERWORLD)) continue;
+      if (prev[nk] !== -2) continue;
+      if (!world.walkable(nx, ny, OVERWORLD)) {
+        prev[nk] = -3; // Check each blocked cell only once per search.
+        continue;
+      }
       prev[nk] = k;
       queue.push(nk);
     }
   }
-  if (prev[target] === -2) return undefined;
+  if (prev[target] < -1) return undefined;
   const path: [number, number][] = [];
   for (let k = target; k !== start; k = prev[k]) path.push([(k % size) + minX, ((k / size) | 0) + minY]);
   return path.reverse();
@@ -190,7 +190,7 @@ function chooseGoal(world: WorldAPI, me: EntityState, stop: Stop, w: Walker): [n
 }
 
 /** One resident's turn: follow its path, or decide where to go next. */
-function walk(world: WorldAPI, me: EntityState, id: string, busy: boolean): void {
+function walk(world: WorldAPI, me: EntityState, id: string, busy: boolean, budget: { searches: number }): void {
   let w = walkers.get(me.id);
   if (!w) {
     w = { path: [], patrol: 0, rest: 0 };
@@ -209,8 +209,10 @@ function walk(world: WorldAPI, me: EntityState, id: string, busy: boolean): void
     return;
   }
   if (w.path.length === 0) {
+    if (!budget.searches) return;
     const goal = chooseGoal(world, me, stop, w);
     if (!goal) return;
+    budget.searches--;
     const path = bfs(world, me, goal);
     if (!path || path.length === 0) {
       w.rest = 20;
@@ -248,11 +250,14 @@ export function runRoutines(world: WorldAPI, residentId: (e: EntityState) => str
     if (d && typeof d.npcId === 'number') busy.add(d.npcId);
   }
   const seen = new Set<number>();
+  // Shift changes and storms can send the entire village walking at once.
+  // Starting one search per update still lets every cached path advance.
+  const budget = { searches: 1 };
   for (const e of world.query('resident')) {
     const id = residentId(e);
     if (!id || (e.world ?? OVERWORLD) !== OVERWORLD) continue;
     seen.add(e.id);
-    walk(world, e, id, busy.has(e.id));
+    walk(world, e, id, busy.has(e.id), budget);
     const stop = currentStop(id);
     const place = whereabouts(id);
     if (e.components['town:place'] !== place) world.update(e.id, { 'town:place': place });

@@ -34,7 +34,18 @@ setHour(12);
 api.update(player, { 'weather:here': { sky: 'clear' } });
 run(180);
 assert.ok(position()[0] >= 5004);
-console.log('Town errands, conversation pause, shelter and return passed');
+const residents = ['elder', 'captain', 'alchemist'].map((id, i) =>
+  api.spawn('town:resident', { x: 5000 + i, y: 5000 }, { resident: { id } }),
+);
+const villageStep = () => runRoutines(api, (e) => (e.components.resident as { id: string }).id);
+const moved = () =>
+  residents.filter((id, i) => api.get(id)!.x !== 5000 + i || api.get(id)!.y !== 5000);
+setHour(10);
+for (let i = 0; i < 3; i++) villageStep();
+assert.ok(moved().length <= 1);
+for (let i = 0; i < 12; i++) villageStep();
+assert.equal(moved().length, 3);
+console.log('Town errands, conversation pause, shelter, return and staggered departures passed');
 
 import bestiary, { SPECIES, type MonsterComponent } from '../features/bestiary/index.ts';
 import { createNPCSystem } from '../features/npc/index.ts';

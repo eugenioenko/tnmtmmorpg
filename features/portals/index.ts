@@ -83,6 +83,9 @@ function placePads(world: WorldAPI): void {
   world.log(`placed ${THEMED_WORLD_IDS.length} portal pads at the centre of the overworld`);
 }
 
+// The server reuses one API per feature. Skip SQLite entirely on subsequent ticks.
+const checked = new WeakSet<WorldAPI>();
+
 export default definePlugin({
   id: 'portals',
   entityKinds: ['portals:pad', 'portals:return'],
@@ -93,14 +96,18 @@ export default definePlugin({
     {
       name: 'portals:bootstrap',
       fn: (world) => {
-        // One-time: getSet claims the flag and returns the previous value, so
-        // exactly one boot in the world's lifetime does the spawning.
-        if (world.getSet('portals:visible-v2', '1') !== undefined) return;
+        if (checked.has(world)) return;
+        if (world.getSet('portals:visible-v2') !== undefined) {
+          checked.add(world);
+          return;
+        }
         // Upgrade existing worlds as well: remove only pads owned by this feature.
         for (const pad of world.query('portal')) {
           if (pad.kind === 'portals:pad' || pad.kind === 'portals:return') world.despawn(pad.id);
         }
         placePads(world);
+        world.getSet('portals:visible-v2', '1');
+        checked.add(world);
       },
     },
   ],
