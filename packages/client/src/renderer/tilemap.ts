@@ -1,6 +1,8 @@
 import { Graphics, Matrix, type FillStyle, type Texture } from 'pixi.js';
 import {
   OVERWORLD,
+  WORLD_CENTER_X,
+  WORLD_CENTER_Y,
   TILE_BYTE_BY_KIND,
   TILE_DIRT,
   TILE_FLOOR,
@@ -238,6 +240,10 @@ export class TilemapRenderer {
           if (overlay)
             this.layer.rect(ox, oy, TILE_SIZE, TILE_SIZE).fill(fill(neighbour, ox, oy, overlay));
         }
+        if (this.palette !== 'overworld' && this.palette !== 'interior') {
+          drawAccent(this.layer, this.palette, byte, ox, oy, edgeVariant(x, y));
+          if (byte === TILE_GRASS) drawLanding(this.layer, this.palette, x, y);
+        }
       }
     }
   }
@@ -275,5 +281,60 @@ function drawPlanks(layer: Graphics, ox: number, oy: number, northSouth: boolean
   } else {
     layer.rect(ox, oy, TILE_SIZE, 3).fill(0x5a3a1e);
     layer.rect(ox, oy + TILE_SIZE - 3, TILE_SIZE, 3).fill(0x5a3a1e);
+  }
+}
+
+/** Sparse, tile-locked highlights. No new entities or changes to pathfinding. */
+function drawAccent(g: Graphics, palette: string, tile: number, x: number, y: number, seed: number) {
+  if (seed > 26 || tile === TILE_DIRT) return;
+  x += 5 + (seed % 13);
+  y += 8 + ((seed * 7) % 11);
+  if (palette === 'fire' && tile === 1) {
+    g.rect(x, y, 7, 2).rect(x + 5, y - 2, 4, 2).rect(x + 9, y, 3, 2).fill(0xff8735);
+    g.rect(x + 4, y, 3, 1).fill(0xffeb90);
+  } else if (palette === 'water' && tile === 1) {
+    g.rect(x, y, 8, 1).rect(x + 5, y + 3, 6, 1).fill(0x65c8dd);
+  } else if (palette === 'snow' && tile !== 1) {
+    g.rect(x, y - 2, 1, 6).rect(x - 2, y, 5, 1).fill(0xfaffff);
+    g.rect(x + 5, y + 3, 3, 1).fill(0x82aacf);
+  } else if (palette === 'verdant' && tile !== 1) {
+    g.rect(x, y, 2, 6).rect(x + 2, y + 2, 3, 2).fill(0x85b842);
+    g.rect(x - 2, y - 2, 6, 3).fill(0xf3899c);
+    g.rect(x, y - 2, 2, 2).fill(0xffdf85);
+  }
+}
+
+const LANDINGS: Record<string, number[]> = {
+  fire: [0x392533, 0x6a4142, 0xff8534],
+  snow: [0x485979, 0x91bbdb, 0xeeffff],
+  water: [0x1e4053, 0x408083, 0x83ffe5],
+  verdant: [0x253f39, 0x65754a, 0xffda66],
+};
+
+/** Broken processional paths and inlaid stone around each return pad. */
+function drawLanding(g: Graphics, palette: string, x: number, y: number): void {
+  const stone = LANDINGS[palette];
+  if (!stone) return;
+  const dx = x - WORLD_CENTER_X;
+  const dy = y - WORLD_CENTER_Y;
+  const r = dx * dx + dy * dy;
+  if (r > 36) return;
+  const ox = x * TILE_SIZE;
+  const oy = y * TILE_SIZE;
+  if (r <= 5 || (!dx || !dy)) {
+    const size = r <= 5 ? 15 : 14 - (r >> 3);
+    for (const i of [0, 16]) for (const j of [0, 16]) {
+      const n = edgeVariant(x + i, y + j);
+      if (r > 9 && n < 65) continue;
+      g.rect(ox + i, oy + j, size, size).fill(stone[0]);
+      g.rect(ox + i + 1, oy + j, size - 2, size - 3).fill(stone[1]);
+      g.rect(ox + i + 2, oy + j, 4 + n % 6, 1).fill({ color: stone[2], alpha: .6 });
+    }
+  }
+  if (r === 4 || r === 8) {
+    const cx = ox + 16, cy = oy + 16;
+    g.poly([cx, cy - 12, cx + 10, cy, cx, cy + 12, cx - 10, cy]).fill(stone[0]);
+    g.poly([cx, cy - 8, cx + 6, cy, cx, cy + 8, cx - 6, cy]).stroke({ color: stone[2], width: 2 });
+    g.rect(cx - 1, cy - 2, 3, 5).fill(stone[2]);
   }
 }

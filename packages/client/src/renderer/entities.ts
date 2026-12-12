@@ -1,3 +1,4 @@
+import { landmark } from '../art/landmarks.ts';
 import { Container, Graphics, Rectangle, Sprite, Text, type FederatedPointerEvent } from 'pixi.js';
 import type { CraftingComponent, EntityState, ItemDropComponent } from '@game/shared';
 import { isStatsComponent } from '@game/shared';
@@ -292,6 +293,14 @@ export class EntityRenderer {
     };
     render.textured = paintEntityArt(emoji, entity, render.art, now);
     const label = entity.components.label;
+    const frame = entityAppearance(entity)?.frame;
+    const detail = label === 'Wayside Inn' ? 'sign' : frame === 'objects/crop' ? 'sheaf' : undefined;
+    if (detail) {
+      const extra = new Sprite(landmark(detail));
+      extra.scale.set(2);
+      extra.position.set(detail === 'sign' ? 51 : -4, detail === 'sign' ? -36 : 8);
+      container.addChild(extra);
+    }
     if (typeof label === 'string' && label.length > 0) {
       const name = new Text({
         text: label,

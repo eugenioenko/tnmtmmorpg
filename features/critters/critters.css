@@ -110,3 +110,11 @@
   background: #fff;
   box-shadow: 0 0 2px rgba(255, 255, 255, 0.8);
 }
+
+.critters[data-world=fire] .firefly {
+  background: #ffe79b;
+  box-shadow: 0 0 4px 1px #ff702e, 0 0 10px 3px #ff420859;
+}
+.critters[data-world=water] .ripple { border-color: #b9fafa; }
+.critters[data-world=verdant] .leaf { box-shadow: 0 0 4px #f1f759; }
+.critters[data-world=snow] .snow { box-shadow: 0 0 5px 1px #abdcff; }

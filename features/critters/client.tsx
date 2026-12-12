@@ -122,7 +122,7 @@ function Critters({ client }: { client: ClientAPI }) {
   const layer = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const root = layer.current;
-    if (!root) return;
+    if (!root || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const live: Critter[] = [];
     let frame = 0;
     let last = performance.now();
@@ -139,23 +139,32 @@ function Critters({ client }: { client: ClientAPI }) {
       const here = me?.world ?? '';
       if (here !== world) {
         world = here;
+        root.dataset.world = world;
         clear();
       }
       if (me && outdoors(client) && !document.hidden) {
         const dark = client.darkness();
         for (const rule of RULES) {
-          if (!rule.when(dark) || rand() > rule.rate) continue;
+          // The themed worlds have their own ground-level life and drifting particles.
+          const signature = world === 'fire' ? 'firefly' : world === 'water' ? 'ripple'
+            : world === 'verdant' ? 'leaf' : world === 'snow' ? 'snow' : undefined;
+          if (world === 'fire' && rule.kind !== signature) continue;
+          if (rule.kind !== signature && !rule.when(dark)) continue;
+          if (rand() > (rule.kind === signature ? rule.rate * 3 : rule.rate)) continue;
           if (live.filter((c) => c.kind === rule.kind).length >= rule.max) continue;
           const x = me.x + ((rand() * 40) | 0) - 20;
           const y = me.y + ((rand() * 26) | 0) - 13;
-          if (!rule.tiles.includes(client.tileAt(x, y))) continue;
+          const tile = client.tileAt(x, y);
+          if (!rule.tiles.includes(tile) && !(world === 'fire' && tile === 'water')) continue;
           const spot = rule.kind === 'snow' ? { x: x + rand(), y: y - 3 } : { x: x + rand(), y: y + rand() };
-          live.push(make(root, rule, spot.x, spot.y, now));
+          const particle = make(root, rule, spot.x, spot.y, now);
+          if (world === 'fire') particle.vy = -1.5 - particle.seed;
+          live.push(particle);
         }
       }
       for (let i = live.length - 1; i >= 0; i--) {
         const c = live[i];
-        if (!step(c, now, dt) || (c.kind === 'firefly' && client.darkness() < 0.25)) {
+        if (!step(c, now, dt) || (world !== 'fire' && c.kind === 'firefly' && client.darkness() < 0.25)) {
           c.el.remove();
           live.splice(i, 1);
           continue;
