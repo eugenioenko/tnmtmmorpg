@@ -250,7 +250,10 @@ function buy(world: WorldAPI, id: number, a: Record<string, unknown>): void {
   if (!at || !name) return;
   const index = int(a.index);
   const g = at.stall.goods[index];
-  if (!g) return;
+  // A different listing can move into the same row before the request arrives.
+  if (!g || (a.itemId !== undefined && a.itemId !== g.itemId) || (a.price !== undefined && a.price !== g.price) || int(a.count) > g.count) {
+    return say(world, id, 'The listing changed. Check the goods and price again.', 'bad');
+  }
   if (at.stall.owner === name) return say(world, id, 'That is your own stall.', 'bad');
   const asked = int(a.count);
   const n = asked < 1 ? 1 : asked > g.count ? g.count : asked;

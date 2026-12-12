@@ -71,6 +71,9 @@ function Row({ client, b, me, at }: { client: ClientAPI; b: Bounty; me: EntitySt
         <div className="bounty-track">
           <div className="bounty-fill" style={{ width: `${pct}%` }} />
         </div>
+        <div className="muted">
+          {mine ? `${need * b.each}g held · ${b.stash} ready for pickup` : `Carrying ${have} · ${need} wanted for ${need * b.each}g`}
+        </div>
         <div className="bounty-foot">
           <span className="muted">
             {mine ? 'Your bounty' : b.by} · {b.until ? left(b.until - Date.now()) : ago(Date.now() - b.at)}
@@ -90,7 +93,7 @@ function Row({ client, b, me, at }: { client: ClientAPI; b: Bounty; me: EntitySt
             </span>
           ) : (
             need > 0 && (
-              <button type="button" className="btn small" disabled={!at || give <= 0} title={give > 0 ? `+${give * b.each} gold` : 'You carry none'} onClick={() => send(client, 'bounties:deliver', { id: b.id })}>
+              <button type="button" className="btn small" disabled={!at || give <= 0} title={give > 0 ? `+${give * b.each} gold` : 'You carry none'} onClick={() => send(client, 'bounties:deliver', { id: b.id, count: give })}>
                 {give > 0 ? `Deliver ${give} · +${give * b.each}g` : 'Deliver'}
               </button>
             )
@@ -184,7 +187,7 @@ function BoardWindow({ client }: { client: ClientAPI }) {
   return (
     <div className="bounties" style={{ width: 380 }}>
       {!at && <div className="bounty-away">As pinned {ago(Date.now() - seen.at)}. Go to the board in the village square to deliver or post.</div>}
-      <div className="section-title">Village notices</div>
+      <div className="section-title">Village notices · {goldOf(me)}g in pack</div>
       {town.length === 0 ? <div className="muted">Nothing from the village right now.</div> : town.map((b) => <Row key={b.id} client={client} b={b} me={me} at={at} />)}
       <div className="section-title">Wanted by adventurers</div>
       {others.length === 0 ? <div className="muted">No one has asked for anything. Be the first.</div> : others.map((b) => <Row key={b.id} client={client} b={b} me={me} at={at} />)}

@@ -48,7 +48,7 @@
 ## 6. Professions and a player economy
 
 - [x] **6A · Making things.** Show what materials are missing, where to work, the next skill milestone and why work stopped. Connect mining and woodcutting to crafting, herbs to brewing, and fishing and farming to cooking. Make repeated batches convenient.
-- [ ] **6B · Earning and spending.** Clarify quantities, total prices, proceeds and inventory limits across trade, stalls and bounties. Give specialists useful ways to spend or sell surplus after skill progression slows.
+- [x] **6B · Earning and spending.** Clarify quantities, total prices, proceeds and inventory limits across trade, stalls and bounties. Give specialists useful ways to spend or sell surplus after skill progression slows.
 
 **Playtest** — Gather, process and sell a batch. Have a second player buy while the seller is offline. Check both inventories and gold after reconnecting, including canceled or failed transactions.
 
@@ -84,3 +84,5 @@ The initial local walkthrough reached Brannoc and completed *A Word with the Cap
 **5B** — Entered a level 30 cave with a Mystic in Playwright. Stationary simulations took 13 basic hits at level 3, 21 at 12 and 26 and 19 at 30. Verified hoard locks, repeated clears, and an omen at cap. These are mechanical checks, not human pacing data. All checks passed.
 
 **6A** — Opened fresh trades, cut down a tree, checked the XP milestone, and queued three jobs for six planks in Playwright. A farmhouse roof captured sawbench clicks. Limited door clicks to the doorway and retested. Simultaneous miners now split a finite supply correctly. All checks passed.
+
+**6B** — Piper bought two pine planks from offline Hazel at 4g each. After both reconnected Piper had 7g and two planks. Hazel collected 8g for 508g total, with one listed and six in her pack. Checked a Carrot Stew order. Full packs, repricing, escrow refunds and all automated checks passed.

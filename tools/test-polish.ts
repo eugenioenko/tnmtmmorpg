@@ -357,3 +357,69 @@ assert.equal(
 );
 for (const worker of workers) assert.ok(!api.get(worker)!.components['professions:work']);
 console.log('Contested gathering awarded the final charge exactly once');
+
+import stalls, { KIND as stallKind, type Stall } from '../features/stalls/index.ts';
+import character from '../features/character/index.ts';
+import bounties, { KIND as boardKind, type Board } from '../features/bounties/index.ts';
+import type { CharacterComponent } from '../features/character/index.ts';
+bus.flush();
+for (const event of ['character:grant', 'character:charge'])
+  bus.on(event, (p) => character.events![event](supplyAPI, p));
+const plaza = { x: 5000, y: 5000 };
+const buyer = api.spawn('player', plaza, {
+  player: true,
+  character: { name: 'Piper', gold: 15, xp: 0, equipment: {}, log: [] },
+  stats: { hp: 100, maxHp: 100, level: 1, atk: 15, def: 5 },
+  inventory: { capacity: 1, slots: [{ itemId: 'professions:pickaxe', count: 1 }] },
+});
+const cash = () => (api.get(buyer)!.components.character as CharacterComponent).gold;
+const plank = 'professions:pine_plank';
+const stallId = api.spawn(stallKind, plaza, {
+  [stallKind]: {
+    owner: 'Hazel',
+    goods: [{ itemId: plank, price: 4, count: 3 }],
+    till: 0,
+    since: 0,
+  },
+});
+const till = () => (api.get(stallId)!.components[stallKind] as Stall).till;
+function purchase(price: number) {
+  stalls
+    .commands!.find((c) => c.name === 'stalls:buy')!
+    .fn(supplyAPI, { stallId, index: 0, itemId: plank, price, count: 2 }, buyer);
+}
+purchase(4);
+bus.flush();
+assert.equal(cash(), 15);
+assert.equal(till(), 0);
+api.update(buyer, { inventory: { capacity: 1, slots: [{ itemId: '', count: 0 }] } });
+purchase(1);
+bus.flush();
+assert.equal(cash(), 15);
+purchase(4);
+bus.flush();
+assert.equal(cash(), 7);
+assert.equal(till(), 8);
+const boardId = api.spawn(boardKind, plaza, { [boardKind]: { seq: 0, posts: [] } });
+for (let i = 0; i < 40; i++) bounties.systems![0].fn(supplyAPI, 0.1);
+const board = () => api.get(boardId)!.components[boardKind] as Board;
+assert.ok(
+  board().posts.some((p) =>
+    ['professions:ironwood_plank', 'professions:mithril_bar', 'professions:iron_bar'].includes(
+      p.itemId,
+    ),
+  ),
+);
+bounties
+  .commands!.find((c) => c.name === 'bounties:post')!
+  .fn(supplyAPI, { itemId: plank, each: 3, want: 2 }, buyer);
+bus.flush();
+assert.equal(cash(), 1);
+const bounty = board().posts.find((p) => p.by === 'Piper')!;
+for (let i = 0; i < 2; i++)
+  bounties
+    .commands!.find((c) => c.name === 'bounties:withdraw')!
+    .fn(supplyAPI, { id: bounty.id }, buyer);
+bus.flush();
+assert.equal(cash(), 7);
+console.log('Full packs, price changes, sales, skilled orders and canceled escrow passed');

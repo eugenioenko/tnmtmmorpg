@@ -216,6 +216,10 @@ function TradeWindow({ client }: { client: ClientAPI }) {
           })}
         </div>
 
+        <div className="muted">
+          Give {mine.items.reduce((n, i) => n + i.count, 0)} items · Receive {theirs.items.reduce((n, i) => n + i.count, 0)} · {gold(client) - mine.gold + theirs.gold}g after trade
+          <br />{inv?.slots.filter((s) => !s.count).length ?? 0} free slots now. Both packs must fit the trade.
+        </div>
         <div className="trade-status">{status}</div>
         <div className="trade-actions">
           <button

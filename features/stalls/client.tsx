@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { defineClient, type ClientAPI, type EntityState } from '@game/shared';
+import { defineClient, type ClientAPI, type EntityState, type InventoryComponent } from '@game/shared';
 import { ITEMS, KIND, MAX_GOODS, MAX_NAME, MAX_PRICE, RANGE, labelOf, type Good, type Stall } from './index.ts';
 import './stalls.css';
 
@@ -84,12 +84,15 @@ function BuyRow({ client, stallId, g, index, gold }: { client: ClientAPI; stallI
   const [n, setN] = useState(1);
   const qty = n > g.count ? g.count : n;
   const cost = qty * g.price;
+  const pack = client.localPlayer()?.components.inventory as InventoryComponent | undefined;
+  const stack = client.itemDef(g.itemId)?.stack ?? 1;
+  const room = pack?.slots.reduce((total, s) => total + (!s.count ? stack : s.itemId === g.itemId ? stack - s.count : 0), 0) ?? 0;
   return (
     <GoodRow client={client} g={g}>
-      <span className="stall-price">{g.price}g</span>
+      <span className="stall-price">{g.price}g ea.</span>
       {g.count > 1 && <NumberField value={qty} width={36} max={3} onCommit={(v) => setN(v < 1 ? 1 : v)} />}
-      <button type="button" className="btn small" disabled={cost > gold} title={cost > gold ? 'Not enough gold' : undefined} onClick={() => send(client, 'stalls:buy', { stallId, index, count: qty })}>
-        Buy · {cost}g
+      <button type="button" className="btn small" disabled={cost > gold || qty > room} title={qty > room ? `Space for ${room}` : cost > gold ? 'Not enough gold' : `${gold - cost}g after purchase`} onClick={() => send(client, 'stalls:buy', { stallId, index, count: qty, itemId: g.itemId, price: g.price })}>
+        {qty > room ? `Room for ${room}` : `Buy · ${cost}g`}
       </button>
     </GoodRow>
   );
@@ -105,7 +108,10 @@ function OwnerView({ client, e, stall }: { client: ClientAPI; e: EntityState; st
   const picked = slots.find((s) => s.i === slot);
   const def = picked ? client.itemDef(picked.itemId) : undefined;
   const suggested = def ? (def.value ?? 1) * 2 : 1;
-  const full = stall.goods.length >= MAX_GOODS && !stall.goods.some((g) => g.itemId === picked?.itemId);
+  const quantity = !picked ? 0 : count === '' ? picked.count : toInt(count, 1, picked.count);
+  const unit = price === '' ? suggested : toInt(price, 1, MAX_PRICE);
+  const full = stall.goods.length >= MAX_GOODS && !stall.goods.some((g) => g.itemId === picked?.itemId && g.price === unit);
+  const value = stall.goods.reduce((sum, g) => sum + g.count * g.price, 0);
   return (
     <>
       <div className="stall-sign">
@@ -127,18 +133,18 @@ function OwnerView({ client, e, stall }: { client: ClientAPI; e: EntityState; st
       </div>
       <div className="stall-till">
         <span>
-          Till: <b>{stall.till}g</b>
+          Till <b>{stall.till}g</b> · {goldOf(me) + stall.till}g after collection
         </span>
         <button type="button" className="btn small" disabled={stall.till <= 0} onClick={() => send(client, 'stalls:collect', { stallId: e.id })}>
           Collect
         </button>
       </div>
       <div className="section-title">
-        On sale ({stall.goods.length}/{MAX_GOODS})
+        On sale ({stall.goods.length}/{MAX_GOODS}) · {value}g unsold
       </div>
       {stall.goods.length === 0 && <div className="muted">Nothing yet. Pick something from your pack below.</div>}
       {stall.goods.map((g, i) => (
-        <GoodRow key={`${g.itemId}:${g.price}`} client={client} g={g}>
+        <GoodRow key={`${g.itemId}:${g.price}:${i}`} client={client} g={g}>
           <NumberField value={g.price} max={4} onCommit={(v) => send(client, 'stalls:price', { stallId: e.id, index: i, price: v })} />
           <span className="muted">g</span>
           <button type="button" className="btn small" onClick={() => send(client, 'stalls:unstock', { stallId: e.id, index: i })}>
@@ -162,7 +168,7 @@ function OwnerView({ client, e, stall }: { client: ClientAPI; e: EntityState; st
           <input className="stall-num" inputMode="numeric" value={count === '' && picked ? String(picked.count) : count} onKeyDown={stop} onFocus={(ev) => ev.currentTarget.select()} onChange={(ev) => setCount(digits(ev.target.value, 3))} />
         </label>
         <label>
-          Price
+          Each
           <input className="stall-num" inputMode="numeric" value={price === '' ? String(suggested) : price} onKeyDown={stop} onFocus={(ev) => ev.currentTarget.select()} onChange={(ev) => setPrice(digits(ev.target.value, 4))} />
         </label>
         <button
@@ -172,11 +178,11 @@ function OwnerView({ client, e, stall }: { client: ClientAPI; e: EntityState; st
           title={full ? `A stall holds ${MAX_GOODS} kinds of goods` : undefined}
           onClick={() => {
             if (!picked) return;
-            send(client, 'stalls:stock', { stallId: e.id, slot: picked.i, count: count === '' ? picked.count : toInt(count, 1, picked.count), price: price === '' ? suggested : toInt(price, 1, MAX_PRICE) });
+            send(client, 'stalls:stock', { stallId: e.id, slot: picked.i, count: quantity, price: unit });
             setSlot(null);
           }}
         >
-          Put on sale
+          {full ? 'Shelf full' : picked ? `List ${quantity} · ${unit * quantity}g` : 'Put on sale'}
         </button>
       </div>
       <div className="stall-foot">
