@@ -35,3 +35,63 @@ api.update(player, { 'weather:here': { sky: 'clear' } });
 run(180);
 assert.ok(position()[0] >= 5004);
 console.log('Town errands, conversation pause, shelter and return passed');
+
+import bestiary, { SPECIES, type MonsterComponent } from '../features/bestiary/index.ts';
+import { createNPCSystem } from '../features/npc/index.ts';
+import type { NPCComponent } from '@game/shared';
+assert.equal(new Set(SPECIES.map((s) => s.id)).size, 20);
+const npcs = createNPCSystem();
+bus.on('npc:register-ais', (payload) => bestiary.events!['npc:register-ais'](api, payload));
+let strikes = 0;
+bus.on('combat:strike', () => strikes++);
+function advance(n: number) {
+  for (let i = 0; i < n; i++) {
+    npcs(api, 0.1);
+    bus.flush();
+  }
+}
+function monster(species: string, x: number, y: number, world = 'overworld') {
+  return api.spawn(
+    'bestiary:monster',
+    { x, y },
+    {
+      npc: { ai: 'bestiary:hunter', state: 'idle', lastActionTick: 0 },
+      movement: { speed: 0.25, nextMoveTick: 0 },
+      monster: { species, homeX: x, homeY: y },
+      stats: { level: 5, hp: 80, maxHp: 80, atk: 12, def: 3 },
+    },
+    world,
+  );
+}
+for (let x = 4960; x <= 5040; x++) for (let y = 4995; y <= 5005; y++) api.setTile(x, y, 'grass');
+const boar = monster('boar', 5025, 5000);
+const sleeper = monster('wolf', 5025, 5000, 'water');
+advance(2);
+assert.equal((api.get(boar)!.components.npc as NPCComponent).target, undefined);
+api.move(player, 5028, 5000);
+advance(1);
+assert.equal((api.get(boar)!.components.monster as MonsterComponent).warning?.tiles.length, 4);
+api.move(player, 5028, 5001);
+advance(11);
+assert.equal(strikes, 0);
+assert.equal(api.get(sleeper)!.x, 5025);
+assert.equal(api.get(sleeper)!.y, 5000);
+api.despawn(boar);
+const adder = monster('adder', 5026, 5000);
+advance(12);
+assert.equal(strikes, 1);
+api.despawn(adder);
+const bat = monster('bat', 5024, 5001);
+advance(1);
+const x = api.get(bat)!.x;
+advance(3);
+assert.equal(api.get(bat)!.x, x, 'movement speed gates consecutive steps');
+api.update(bat, { stats: { level: 2, hp: 7, maxHp: 40, atk: 5, def: 1 } });
+advance(1);
+assert.equal((api.get(bat)!.components.npc as NPCComponent).state, 'fleeing');
+api.move(player, 5023, 5001);
+advance(1);
+assert.notEqual((api.get(bat)!.components.npc as NPCComponent).state, 'chasing');
+console.log(
+  'Species, cross-world sleep, telegraphs, dodge, recovery, pacing and village safety passed',
+);

@@ -27,7 +27,7 @@
 ## 3. Smarter inhabitants and varied encounters
 
 - [x] **3A · Villagers.** Extend [routines](features/town/routines.ts) with purposeful multi-stop work and reactions to weather or nearby danger. Let conversations interrupt work safely, then resume. Give useful clues to residents who are away from their usual posts.
-- [ ] **3B · Enemies.** Expand the [bestiary](features/bestiary/index.ts) with new species and roles. Vary patrols, pursuit, warnings and retreat. Give powerful actions a visible tell and a way to avoid them. Respect village safety, terrain, leashes and simulation cost.
+- [x] **3B · Enemies.** Expand the [bestiary](features/bestiary/index.ts) with new species and roles. Vary patrols, pursuit, warnings and retreat. Give powerful actions a visible tell and a way to avoid them. Respect village safety, terrain, leashes and simulation cost.
 
 **Playtest** — Watch a resident change tasks, interrupt and resume. Compare different species against solo and grouped players, escape around obstacles, then return. Check that distant creatures sleep and no system is disabled.
 
@@ -72,3 +72,5 @@ The initial local walkthrough reached Brannoc and completed *A Word with the Cap
 **2B** — Visited the four destinations and returned through each pad in Playwright. Reviewed the village by daylight and the themed landings under ash and snow. Automated checks passed. A controlled rain comparison remains a visual follow-up.
 
 **3A** — Spoke to Odo on his sawbench round in Playwright. Added pnpm test:polish with a deterministic walk across the storehouse, conversation pause, forge, storm shelter and sawbench. All checks passed.
+
+**3B** — Dodged a Briar Boar lane in Playwright during drizzle and kept full health. Tested cross-world sleep, move delays, sanctuary, retreat and an undodged strike in the simulation. All checks passed.
