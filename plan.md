@@ -34,7 +34,7 @@
 ## 4. Quests and discovery
 
 - [x] **4A · Clarity.** Fix the repeated Brannoc directions and the three draughts shown twice in [town](features/town/index.ts). Handle full packs. Keep the tracker and journal useful when residents move or the player takes a detour. Check *Fowl Play* as one example.
-- [ ] **4B · Longer assignments.** Add connected, multi-stage tasks combining investigation, travel, gathering and encounters. Include a noncombat option, meaningful choices, intermediate progress and persistent checkpoints. Use existing professions and worlds. Avoid stretching timers or inflating kill counts.
+- [x] **4B · Longer assignments.** Add connected, multi-stage tasks combining investigation, travel, gathering and encounters. Include a noncombat option, meaningful choices, intermediate progress and persistent checkpoints. Use existing professions and worlds. Avoid stretching timers or inflating kill counts.
 
 **Playtest** — Follow both paths, stop midway, reconnect and finish. Verify rewards once, no lost items, no dead ends after nightfall or if someone else gets to a resource first.
 
@@ -76,3 +76,5 @@ The initial local walkthrough reached Brannoc and completed *A Word with the Cap
 **3B** — Dodged a Briar Boar lane in Playwright during drizzle and kept full health. Tested cross-world sleep, move delays, sanctuary, retreat and an undodged strike in the simulation. All checks passed.
 
 **4A** — Reconnected after accepting the quest, followed Brannoc’s updated directions and turned in for exactly 25 XP and 10 gold. Regression tests cover partial stacks and duplicate requests. All checks passed.
+
+**4B** — Chose the gathering route after reconnecting mid-investigation in Playwright. Simulation covered both routes, their mutual exclusion, portal progress on re-entry, missing materials and final hand-in. Automated checks passed.

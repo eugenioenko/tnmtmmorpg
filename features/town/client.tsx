@@ -1,20 +1,7 @@
 import { useEffect, useReducer, useRef } from 'react';
 import { defineClient, type ClientAPI, type EntityState } from '@game/shared';
 import './town.css';
-
-interface QuestEntry {
-  id: string;
-  title: string;
-  progress: number;
-  goal: number;
-  objective: string;
-  turnIn: string;
-}
-
-interface QuestLog {
-  active: QuestEntry[];
-  done: string[];
-}
+import type { QuestEntry, QuestLog } from './index.ts';
 
 function usePlayer(client: ClientAPI): EntityState | undefined {
   const [, force] = useReducer((n: number) => n + 1, 0);
@@ -29,21 +16,15 @@ function quests(e: EntityState | undefined): QuestLog {
 
 /** Bring-quests count what is in the pack right now, not a stored number. */
 function progress(e: EntityState | undefined, entry: QuestEntry): number {
-  const item = BRING[entry.id];
+  const item = entry.item;
   if (!item) return entry.progress;
   const inv = e?.components.inventory as { slots?: { itemId: string; count: number }[] } | undefined;
   const have = (inv?.slots ?? []).reduce((n, s) => (s.itemId === item ? n + s.count : n), 0);
   return have > entry.goal ? entry.goal : have;
 }
 
-const BRING: Record<string, string> = {
-  feathers: 'bestiary:feather',
-  pelts: 'bestiary:wolf_pelt',
-  embers: 'bestiary:ember_fang',
-};
-
 function directions(client: ClientAPI, me: EntityState | undefined, name: string): string {
-  if (!me || (me.world ?? 'overworld') !== 'overworld') return 'Return to the village through the home pad.';
+  if (!me || (me.world ?? 'overworld') !== 'overworld') return me?.world?.startsWith('dungeon:') ? 'Take the ladder back to the overworld.' : 'Return to the village.';
   const npc = Array.from(client.entities()).find((e) => e.components.resident && e.components.name === name);
   if (!npc) return 'Ask a villager in the square for directions.';
   const dx = npc.x - me.x, dy = npc.y - me.y;
@@ -54,7 +35,8 @@ function directions(client: ClientAPI, me: EntityState | undefined, name: string
 }
 
 function hint(client: ClientAPI, me: EntityState | undefined, q: QuestEntry): string {
-  if (progress(me, q) >= q.goal || q.id === 'welcome') return directions(client, me, q.turnIn);
+  if (progress(me, q) >= q.goal || q.talk) return directions(client, me, q.turnIn);
+  if (q.clue) return q.clue;
   if (q.id === 'hens') return 'Follow the south road past the crops into open country.';
   if (q.id === 'wolves') return 'Look farther from the square, beyond the first fields.';
   return '';
@@ -104,12 +86,16 @@ function Journal({ client }: { client: ClientAPI }) {
               {q.objective}
               {q.goal > 1 ? ` — ${p}/${q.goal}` : done ? ' — done' : ''}
             </div>
-            <div className="q-desc">{done ? `Report to ${q.turnIn}.` : q.id === 'welcome' ? '' : `Report to ${q.turnIn} when finished.`} {hint(client, me, q)}</div>
+            <div className="q-desc">{done ? `Report to ${q.turnIn}.` : q.talk ? '' : `Report to ${q.turnIn} when finished.`} {hint(client, me, q)}</div>
           </div>
         );
       })}
       <div className="section-title">Completed · {log.done.length}</div>
-      <div className="hint">{log.done.length === 0 ? 'None yet.' : 'Your deeds are remembered in the village.'}</div>
+      <div className="hint">{log.done.includes('shelves') ? 'The Salt Ledger · Grain stores secured.'
+        : log.done.includes('tide') ? 'The Salt Ledger · Speak to Aldous about the shelves.'
+        : log.done.includes('brine') ? 'The Salt Ledger · Check with Morwen about the crossing.'
+        : log.done.includes('welcome') ? 'Ask Odo about his spoiled grain or see Brannoc for work.'
+        : 'Speak to Aldous in the village.'}</div>
     </div>
   );
 }
@@ -121,7 +107,7 @@ function QuestWatcher({ client }: { client: ClientAPI }) {
     return client.subscribe(() => {
       const me = client.localPlayer();
       for (const q of quests(me).active) {
-        if (!BRING[q.id]) continue;
+        if (!q.item) continue;
         const done = progress(me, q) >= q.goal;
         if (done && !ready.has(q.id)) {
           ready.add(q.id);

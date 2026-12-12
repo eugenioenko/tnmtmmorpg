@@ -100,6 +100,9 @@ interface QuestDef {
   /** Who you hand it in to; defaults to the giver. */
   turnIn?: NpcId;
   requires: string[];
+  anyOf?: string[];
+  alternate?: string;
+  clue?: string;
   minLevel?: number;
   offer: string;
   done: string;
@@ -232,6 +235,50 @@ const QUESTS: QuestDef[] = [
     xp: 800,
     gold: 260,
   },
+  {
+    id: 'brine', title: 'The Salt Ledger · Spoiled Grain', giver: 'trader', turnIn: 'alchemist',
+    requires: ['welcome'],
+    offer: 'A sealed sack from the south fields turned white overnight. Taste that dust? Salt. Take a pinch to Morwen and ask what could have carried it here.',
+    done: 'Brine from beyond the blue stone. We can trace it with a dye made from meadowsweet, or follow the boars that have been licking it up. Pick one lead.',
+    goal: { kind: 'talk', npc: 'alchemist', label: 'Show the salt to Morwen' },
+    xp: 20, gold: 6,
+  },
+  {
+    id: 'dye', title: 'The Salt Ledger · A Gentle Test', giver: 'alchemist',
+    requires: ['brine'], alternate: 'spoor',
+    offer: 'Bring three meadowsweet blossoms from open grass. I can stain the salt so it leaves a visible trail. Choose this instead of following the boars.',
+    done: 'See the green streak? It bends toward the water stone. Take this draught for your crossing.',
+    clue: 'Gather on open grass or trade for blossoms. No tool needed.',
+    goal: { kind: 'bring', item: 'herbalism:meadowsweet', count: 3, label: 'Collect Meadowsweet' },
+    xp: 75, gold: 14, items: [['character:minor_draught', 1]],
+  },
+  {
+    id: 'spoor', title: 'The Salt Ledger · Bristled Trail', giver: 'alchemist',
+    requires: ['brine'], alternate: 'dye',
+    offer: 'Track down a Briar Boar beyond the wolf country. Check its tusks for blue stains. This closes the herbalist’s route.',
+    done: 'Blue streaks on both tusks. It was feeding by the water stone. Keep the extra coin for supplies.',
+    clue: 'Look beyond wolf country, at least 56 tiles from the square. Step out of its rush.',
+    goal: { kind: 'slay', species: 'boar', count: 1, label: 'Defeat a Briar Boar' },
+    xp: 75, gold: 24,
+  },
+  {
+    id: 'tide', title: 'The Salt Ledger · Across the Tide', giver: 'alchemist', turnIn: 'elder',
+    requires: [], anyOf: ['dye', 'spoor'],
+    offer: 'Cross the blue stone east of the square. Check the salt crust on the landing, then come home and tell Aldous. You can stay beside the return pad.',
+    done: 'The stone is letting seawater through. We will move the grain onto raised shelves. Odo has been waiting for word.',
+    clue: 'Use the eastern pad in the village. The Home pad is alongside the landing.',
+    goal: { kind: 'visit', world: 'water', label: 'Inspect the Drowned Reach landing' },
+    xp: 60, gold: 15,
+  },
+  {
+    id: 'shelves', title: 'The Salt Ledger · High and Dry', giver: 'elder', turnIn: 'trader',
+    requires: ['tide'],
+    offer: 'Odo needs two pine planks for the first shelf. Saw a pine log in the square or buy the planks from another traveller. Deliver them to Odo.',
+    done: 'Dry grain, at last. I shall keep a bowl of hot food for the next traveller who comes through.',
+    clue: 'Chop a pine with a hatchet, then take one log to the sawbench east of the square.',
+    goal: { kind: 'bring', item: 'professions:pine_plank', count: 2, label: 'Deliver Pine Planks' },
+    xp: 120, gold: 36, items: [['farming:loaf', 2]],
+  },
 ];
 
 const VILLAGER_LINES = [
@@ -254,6 +301,9 @@ export interface QuestEntry {
   goal: number;
   objective: string;
   turnIn: string;
+  clue?: string;
+  item?: string;
+  talk?: boolean;
 }
 
 export interface QuestLog {
@@ -342,7 +392,15 @@ function entryFor(def: QuestDef, progress: number): QuestEntry {
   const g = def.goal;
   const goal = g.kind === 'slay' || g.kind === 'bring' ? g.count : 1;
   const turnIn = RESIDENTS.find((r) => r.id === (def.turnIn ?? def.giver))?.name ?? '';
-  return { id: def.id, title: def.title, progress, goal, objective: g.label, turnIn };
+  return { id: def.id, title: def.title, progress, goal, objective: g.label, turnIn,
+    clue: def.clue, item: g.kind === 'bring' ? g.item : undefined, talk: g.kind === 'talk' };
+}
+
+function available(def: QuestDef, log: QuestLog): boolean {
+  const started = (id: string) => log.done.includes(id) || log.active.some((q) => q.id === id);
+  return !started(def.id) && (!def.alternate || !started(def.alternate))
+    && def.requires.every((id) => log.done.includes(id))
+    && (!def.anyOf || def.anyOf.some((id) => log.done.includes(id)));
 }
 
 function setDialog(
@@ -380,8 +438,7 @@ function rootPage(world: WorldAPI, player: EntityState, npc: EntityState, reside
   options.sort((a, b) => Number(b.note === 'Complete') - Number(a.note === 'Complete'));
   for (const def of QUESTS) {
     if (def.giver !== resident.id) continue;
-    if (log.done.includes(def.id) || log.active.some((a) => a.id === def.id)) continue;
-    if (!def.requires.every((r) => log.done.includes(r))) continue;
+    if (!available(def, log)) continue;
     const tooLow = def.minLevel !== undefined && levelOf(player) < def.minLevel;
     options.push({
       label: `! ${def.title}`,
@@ -455,10 +512,9 @@ function accept(world: WorldAPI, player: EntityState, npc: EntityState, resident
   const def = QUESTS.find((q) => q.id === questId && q.giver === resident.id);
   if (!def) return;
   const log = questLog(player);
-  if (log.done.includes(def.id) || log.active.some((a) => a.id === def.id)) return;
-  if (!def.requires.every((r) => log.done.includes(r))) return;
+  if (!available(def, log)) return;
   if (def.minLevel !== undefined && levelOf(player) < def.minLevel) return;
-  log.active.push(entryFor(def, 0));
+  log.active.unshift(entryFor(def, 0));
   writeQuests(world, player.id, log);
   const gift = deliver(world, player, def.gifts);
   const lead = def.goal.kind === 'talk' ? `${def.goal.label}. Look for them ${whereabouts(def.goal.npc)}.`
@@ -599,12 +655,12 @@ function onTalk(world: WorldAPI, playerId: number, args: unknown): void {
   if (!npc || !resident) return;
 
   const log = questLog(player);
-  const talk = log.active.find((a) => {
+  const conversations = log.active.filter((a) => {
     const def = QUESTS.find((q) => q.id === a.id);
     return def?.goal.kind === 'talk' && def.goal.npc === resident.id;
   });
-  if (talk) {
-    talk.progress = 1;
+  if (conversations.length) {
+    for (const talk of conversations) talk.progress = 1;
     writeQuests(world, player.id, log);
   }
   rootPage(world, world.get(player.id) ?? player, npc, resident);

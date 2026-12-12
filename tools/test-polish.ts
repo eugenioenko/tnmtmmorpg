@@ -138,3 +138,47 @@ bus.flush();
 assert.equal(messages.filter((m) => m?.includes('Quest complete')).length, 1);
 assert.doesNotMatch(messages.at(-1)!, /Draught/);
 console.log('One-time gift, overflow drop and accurate turn-in passed');
+
+import type { QuestLog } from '../features/town/index.ts';
+const trader = resident('trader'),
+  morwen = resident('alchemist');
+const questLog = () => api.get(quester)!.components.quests as QuestLog;
+for (const route of ['dye', 'spoor']) {
+  api.update(quester, { quests: { active: [], done: ['welcome'] } });
+  townAction('accept', trader, 'brine');
+  townAction('talk', morwen, 'brine');
+  townAction('complete', morwen, 'brine');
+  townAction('accept', morwen, route);
+  townAction('accept', morwen, route === 'dye' ? 'spoor' : 'dye');
+  townAction('accept', morwen, 'tide');
+  assert.deepEqual(
+    questLog().active.map((q) => q.id),
+    [route],
+  );
+  if (route === 'dye') {
+    api.update(quester, {
+      inventory: { capacity: 1, slots: [{ itemId: 'herbalism:meadowsweet', count: 3 }] },
+    });
+  } else bestiaryKill();
+  townAction('complete', morwen, route);
+  townAction('accept', morwen, 'tide');
+  api.travel(quester, 'water', 5000, 5000);
+  for (let i = 0; i < 5; i++) town.systems![0].fn(questAPI, 0.1);
+  api.travel(quester, 'overworld', 5000, 5000);
+  town.events!['player:enter'](questAPI, { entityId: quester });
+  assert.equal(questLog().active[0].progress, 1);
+  townAction('complete', elder, 'tide');
+  townAction('accept', elder, 'shelves');
+  townAction('complete', trader, 'shelves');
+  assert.ok(!questLog().done.includes('shelves'));
+  api.update(quester, {
+    inventory: { capacity: 1, slots: [{ itemId: 'professions:pine_plank', count: 2 }] },
+  });
+  townAction('complete', trader, 'shelves');
+  townAction('complete', trader, 'shelves');
+  assert.deepEqual(questLog().done, ['welcome', 'brine', route, 'tide', 'shelves']);
+}
+function bestiaryKill() {
+  town.events!['bestiary:slain'](questAPI, { killerId: quester, species: 'boar' });
+}
+console.log('Salt Ledger choices, re-entry, delivery gates and one-time completion passed');
