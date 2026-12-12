@@ -8,7 +8,7 @@ import {
   type ItemDef,
   type WorldAPI,
 } from '@game/shared';
-import { currentStop, runRoutines, setHour } from './routines.ts';
+import { currentStop, runRoutines, setHour, whereabouts } from './routines.ts';
 
 /**
  * The village's people: an elder, a guard captain, an alchemist and a trader
@@ -604,7 +604,9 @@ function onChat(world: WorldAPI, playerId: number, args: unknown): void {
   if (!player || typeof targetId !== 'number') return;
   const npc = world.get(targetId);
   if (!npc || npc.kind !== 'npc' || cheb(npc, player) > TALK_RANGE) return;
-  const line = VILLAGER_LINES[floor(world.rng() * VILLAGER_LINES.length)];
+  const active = questLog(player).active[0];
+  const resident = RESIDENTS.find((r) => r.name === active?.turnIn) ?? RESIDENTS[0];
+  const line = `${resident.name} should be ${whereabouts(resident.id)}. ${VILLAGER_LINES[floor(world.rng() * VILLAGER_LINES.length)]}`;
   setDialog(world, player.id, npc, 'Villager', line, [{ label: 'Farewell.', intent: { kind: 'town:close' } }]);
 }
 

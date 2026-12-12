@@ -11,7 +11,7 @@ import { OVERWORLD, WORLD_CENTER_X, WORLD_CENTER_Y, type EntityState, type World
  * in conversation with a player stands still until the player is done.
  */
 
-export type Activity = 'post' | 'stroll' | 'inn' | 'sleep' | 'patrol' | 'gather';
+export type Activity = 'post' | 'stroll' | 'inn' | 'sleep' | 'patrol' | 'gather' | 'work' | 'shelter';
 
 interface Stop {
   from: number;
@@ -20,6 +20,7 @@ interface Stop {
   radius: number;
   /** What they say when you catch them at it, instead of their greeting. */
   line?: string;
+  place?: string;
 }
 
 const PATROL: [number, number][] = [
@@ -33,6 +34,9 @@ export const SCHEDULES: Record<string, Stop[]> = {
   elder: [
     { from: 6, activity: 'stroll', at: [0, 3], radius: 4, line: 'A fine morning for old bones. Walk with me a while.' },
     { from: 8, activity: 'post', at: [-3, 4], radius: 1 },
+    { from: 14, activity: 'work', at: [-3, 6], radius: 0, place: 'checking the well', line: 'Water first. The south fields are next on my rounds.' },
+    { from: 15, activity: 'work', at: [-1, 11], radius: 1, place: 'inspecting the south fields', line: 'See the gaps in the fence? That is where the feral hens get in.' },
+    { from: 16, activity: 'work', at: [1, -1], radius: 1, place: 'posting notices in the square', line: 'I put the work that needs doing on this board. You can make a living here.' },
     { from: 17, activity: 'inn', at: [-7, -2], radius: 2, line: 'A cup of cider and a warm hearth. What more does an old man need?' },
     { from: 21, activity: 'sleep', at: [7, 8], radius: 0, line: 'Zzz… hm? Oh, it is you. Can it not wait until morning?' },
   ],
@@ -44,11 +48,17 @@ export const SCHEDULES: Record<string, Stop[]> = {
   ],
   alchemist: [
     { from: 7, activity: 'post', at: [9, -1], radius: 1 },
+    { from: 15, activity: 'work', at: [-3, 5], radius: 0, place: 'drawing water at the well', line: 'Three buckets for the cauldron. The last batch boiled dry.' },
+    { from: 16, activity: 'work', at: [8, -3], radius: 0, place: 'brewing beside the alchemist’s house', line: 'The water is hot. Bring me herbs if you want to try your hand at brewing.' },
     { from: 19, activity: 'gather', at: [11, 3], radius: 2, line: 'Moonwort only opens after sundown. Mind where you step.' },
     { from: 22, activity: 'sleep', at: [7, -3], radius: 0, line: 'Mmph… the shop is shut. Fine, fine. What do you need?' },
   ],
   trader: [
     { from: 8, activity: 'post', at: [-3, 8], radius: 1 },
+    { from: 10, activity: 'work', at: [-7, 8], radius: 0, place: 'taking stock by the storehouse', line: 'Checking the ledger. The forge is due a delivery next.' },
+    { from: 11, activity: 'work', at: [-6, 3], radius: 1, place: 'delivering ore to the forge', line: 'I brought the last of the copper. Look for fresh veins by the hills.' },
+    { from: 12, activity: 'work', at: [5, 3], radius: 1, place: 'collecting planks at the sawbench', line: 'Planks for the market stalls. You can make your own here.' },
+    { from: 13, activity: 'post', at: [-3, 8], radius: 1 },
     { from: 18, activity: 'inn', at: [-6, -2], radius: 2, line: 'Pull up a stool! Business never sleeps, friend, but it does drink.' },
     { from: 23, activity: 'sleep', at: [-7, 8], radius: 0, line: 'Zzz… a customer? At this hour? …For you, the shop is open.' },
   ],
@@ -69,7 +79,7 @@ const SEE_RANGE = 60;
 interface Walker {
   path: [number, number][];
   goal?: [number, number];
-  activity?: Activity;
+  stop?: Stop;
   patrol: number;
   rest: number;
 }
@@ -83,7 +93,29 @@ export function setHour(h: number): void {
 }
 
 export function currentStop(id: string): Stop | undefined {
-  return stopAt(id, hour);
+  const stop = stopAt(id, hour);
+  return storm && id !== 'captain' && stop && stop.activity !== 'sleep' ? shelter : stop;
+}
+
+const shelter: Stop = {
+  from: 0, activity: 'shelter', at: [-7, -3], radius: 2,
+  place: 'sheltering at the inn', line: 'Come out of the storm. My errands can wait until it passes.',
+};
+let storm = false;
+
+export function whereabouts(id: string): string {
+  const stop = currentStop(id);
+  if (stop?.place) return stop.place;
+  switch (stop?.activity) {
+    case 'inn': return 'at the Wayside Inn';
+    case 'patrol': return 'patrolling the village boundary';
+    case 'stroll': return 'walking south of the square';
+    case 'gather': return 'gathering herbs by the lake';
+    case 'sleep': return id === 'elder' ? 'resting by the farmhouse' : id === 'trader'
+      ? 'resting at the storehouse' : 'resting at the alchemist’s house';
+    default: return id === 'captain' ? 'by the Wayside Inn' : id === 'elder' ? 'near the well'
+      : id === 'trader' ? 'near the storehouse' : 'at the alchemist’s house';
+  }
 }
 
 const abs = (n: number): number => (n < 0 ? -n : n);
@@ -164,10 +196,10 @@ function walk(world: WorldAPI, me: EntityState, id: string, busy: boolean): void
     w = { path: [], patrol: 0, rest: 0 };
     walkers.set(me.id, w);
   }
-  const stop = stopAt(id, hour);
+  const stop = currentStop(id);
   if (!stop || busy) return;
-  if (w.activity !== stop.activity) {
-    w.activity = stop.activity;
+  if (w.stop !== stop) {
+    w.stop = stop;
     w.path = [];
     w.goal = undefined;
     w.rest = 0;
@@ -202,6 +234,14 @@ export function runRoutines(world: WorldAPI, residentId: (e: EntityState) => str
   tick++;
   if (tick % STEP_TICKS !== 0) return;
   if (!world.hasPlayerNear(WORLD_CENTER_X, WORLD_CENTER_Y, SEE_RANGE, OVERWORLD)) return;
+  // Weather is private to players. Sample only the village, without exposing a player's position.
+  if (tick % 30 === 3) {
+    storm = world.query('player', 'weather:here').some((p) => {
+      const sky = (p.components['weather:here'] as { sky?: string } | undefined)?.sky;
+      return (p.world ?? OVERWORLD) === OVERWORLD && abs(p.x - WORLD_CENTER_X) <= BOX
+        && abs(p.y - WORLD_CENTER_Y) <= BOX && (sky === 'storm' || sky === 'blizzard');
+    });
+  }
   const busy = new Set<number>();
   for (const p of world.query('player', 'dialog')) {
     const d = p.components.dialog as { npcId?: unknown } | null;
@@ -213,7 +253,9 @@ export function runRoutines(world: WorldAPI, residentId: (e: EntityState) => str
     if (!id || (e.world ?? OVERWORLD) !== OVERWORLD) continue;
     seen.add(e.id);
     walk(world, e, id, busy.has(e.id));
-    const stop = stopAt(id, hour);
+    const stop = currentStop(id);
+    const place = whereabouts(id);
+    if (e.components['town:place'] !== place) world.update(e.id, { 'town:place': place });
     const asleep = stop?.activity === 'sleep' && (walkers.get(e.id)?.path.length ?? 0) === 0;
     if ((e.components['town:asleep'] === true) !== asleep) world.update(e.id, { 'town:asleep': asleep || undefined });
   }
