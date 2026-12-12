@@ -295,6 +295,26 @@ function ActionBar({ rt }: { rt: HudRuntime }) {
   useHudState(rt);
   const me = rt.game.localPlayer();
   const quick = quickSlots(me);
+  const [expanded, setExpanded] = useState(false);
+  const more = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!expanded) return;
+    const outside = (e: PointerEvent) => {
+      if (!more.current?.contains(e.target as Node)) setExpanded(false);
+    };
+    const dismiss = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setExpanded(false);
+      } else if (e.code.startsWith('Key')) setExpanded(false);
+    };
+    document.addEventListener('pointerdown', outside, true);
+    window.addEventListener('keydown', dismiss, true);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('keydown', dismiss, true);
+    };
+  }, [expanded]);
   const buttons = [...rt.windows.values()].filter((w) => w.onBar !== false).sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
   return (
     <div className="action-bar frame interactive">
@@ -333,7 +353,7 @@ function ActionBar({ rt }: { rt: HudRuntime }) {
           {rt.controls.view.running ? '🏃' : '🚶'}
           <span className="key">Z</span>
         </button>
-        {buttons.map((w) => (
+        {buttons.filter((w) => (w.order ?? 50) <= 20).map((w) => (
           <button
             key={w.id}
             type="button"
@@ -348,18 +368,22 @@ function ActionBar({ rt }: { rt: HudRuntime }) {
             {w.hotkey && <span className="key">{w.hotkey.replace('Key', '')}</span>}
           </button>
         ))}
-        <button
-          type="button"
-          className={`menu-btn${rt.open.has('debug') ? ' active' : ''}`}
-          title="Developer tools (F3)"
-          onClick={(e) => {
-            e.currentTarget.blur();
-            rt.toggle('debug');
-          }}
-        >
-          ⚙
-          <span className="key">F3</span>
-        </button>
+        <div className="more-menu" ref={more}>
+          <button type="button" className="more-toggle" aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}>More {expanded ? '▾' : '▴'}</button>
+          {expanded && (
+            <div className="more-list frame">
+              {[...buttons.filter((w) => (w.order ?? 50) > 20),
+                { id: 'debug', title: 'Developer tools', icon: '⚙', hotkey: 'F3' },
+              ].map((w) => (
+                <button key={w.id} type="button" aria-pressed={rt.open.has(w.id)}
+                  onClick={() => { setExpanded(false); rt.toggle(w.id); }}>
+                  <span>{w.icon}</span>{w.title}<kbd>{w.hotkey?.replace('Key', '')}</kbd>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

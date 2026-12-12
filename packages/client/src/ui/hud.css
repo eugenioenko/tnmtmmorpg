@@ -1056,3 +1056,52 @@
 .tracker .t-title { font-weight: 600; color: var(--quest); font-size: 12.5px; }
 .tracker .t-title.done { color: var(--good); }
 .tracker .t-obj { font-size: 12px; color: var(--ink-dim); }
+
+/* Keep the left-hand chat region clear of the centered quick slots. */
+.hud .log, .hud .chat-bar {
+  width: clamp(180px, calc(50% - 340px), 340px);
+  background: rgba(14, 11, 9, .78);
+  font-size: 14px;
+}
+.hud .log-line.old { opacity: .88; }
+@media (max-width: 1040px) {
+  .hud .chat-bar { bottom: 82px; }
+  .hud:has(.chat-bar) .log { bottom: 116px; }
+}
+.more-menu { position: relative; margin-left: 6px; }
+.more-toggle, .more-list button {
+  font: 600 14px var(--font-body);
+  color: var(--gold-hi);
+  cursor: pointer;
+  border-radius: 5px;
+  background: transparent;
+  border: 0;
+  padding: 8px;
+}
+.more-toggle {
+  height: 36px;
+  background: #352716;
+  border: 1px solid var(--panel-edge);
+}
+.more-list {
+  position: absolute;
+  right: -10px;
+  bottom: 54px;
+  width: 202px;
+  padding: 9px;
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+  background-color: #1b140e;
+}
+.more-list button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  align-items: center;
+  text-align: left;
+  color: #f8eedc;
+}
+.more-list kbd { color: var(--gold-hi); font-size: 12px; }
+.more-toggle:hover, .more-list button:hover, .more-list button[aria-pressed=true] {
+  background: #50381e;
+}

@@ -504,7 +504,33 @@ export class EntityRenderer {
       }
     }
 
+    this.arrangeLabels(local);
     this.animateFloats(now, dtMs);
+  }
+
+  /** Resolve collisions in world pixels, so panning the camera never changes priority. */
+  private arrangeLabels(local: RenderEntity | undefined): void {
+    const labels: { render: RenderEntity; label: Text; priority: number }[] = [];
+    for (const render of this.entities.values()) {
+      const label = render.nameLabel;
+      if (!label) continue;
+      const dx = local ? absN(render.tileX - local.tileX) : 0;
+      const dy = local ? absN(render.tileY - local.tileY) : 0;
+      const distance = dx > dy ? dx : dy;
+      const priority = render.id === this.hoveredId ? -2 : render.id === this.targetId ? -1 : distance;
+      label.visible = false;
+      if (priority <= 12 && render.frozenAt === null) labels.push({ render, label, priority });
+    }
+    labels.sort((a, b) => a.priority - b.priority || a.render.id - b.render.id);
+    const occupied: Rectangle[] = [];
+    if (local) occupied.push(new Rectangle(local.container.x, local.container.y - 14, 32, 46));
+    for (const { render, label } of labels) {
+      const rect = new Rectangle(render.container.x + label.x - label.width / 2 - 3,
+        render.container.y + label.y - label.height - 2, label.width + 6, label.height + 4);
+      if (occupied.some((other) => other.intersects(rect))) continue;
+      label.visible = true;
+      occupied.push(rect);
+    }
   }
 
   /** Stations with active crafting jobs get stacked progress bars. */

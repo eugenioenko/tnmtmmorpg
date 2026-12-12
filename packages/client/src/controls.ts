@@ -190,7 +190,7 @@ export class Controls {
         (wx, wy) => this.game.walkable(wx, wy),
         2500,
       );
-      if (!path) return;
+      if (!path) return this.notify("You can’t reach that spot.");
       this.beginPath(path, path.length > 0 ? path[path.length - 1] : { x: me.x, y: me.y });
       return;
     }
@@ -425,6 +425,7 @@ export class Controls {
       }
       this.path = path;
       this.destination = { x: target.x, y: target.y };
+      this.game.setMarker(path.at(-1) ?? null);
     }
     return false;
   }
@@ -462,6 +463,7 @@ export class Controls {
   private repath(me: EntityState): boolean {
     const goal = this.destination;
     if (!goal || ++this.repaths > 3) {
+      this.notify('The route is blocked.');
       this.stop(false);
       return false;
     }
@@ -473,11 +475,13 @@ export class Controls {
       (wx, wy) => this.game.walkable(wx, wy),
     );
     if (!path) {
+      this.notify('The route is blocked.');
       this.stop(false);
       return false;
     }
     // An empty path means we are already in range: keep any pending action.
     this.path = path;
+    this.game.setMarker(path.at(-1) ?? null);
     return true;
   }
 }
