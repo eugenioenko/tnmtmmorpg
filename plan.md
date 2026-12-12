@@ -12,7 +12,7 @@
 
 ## 1. Everyday controls and readability
 
-- [ ] **1A · Baseline.** Capture the village, a profession, a hostile encounter and a returning character. Compare a small laptop viewport with a large desktop. Note the controls, overlapping labels, repeated clicks and confusing rewards.
+- [x] **1A · Baseline.** Capture the village, a profession, a hostile encounter and a returning character. Compare a small laptop viewport with a large desktop. Note the controls, overlapping labels, repeated clicks and confusing rewards.
 - [ ] **1B · HUD and input.** Keep quick slots and common windows close. Group secondary windows under More, preserve hotkeys, improve chat contrast and prioritize selected or nearby labels. Clarify click destinations, canceled actions and unreachable targets.
 
 **Playtest** — Navigate by mouse and keyboard, open every window, use chat and interact in a crowd. Check 1280×720 and 1920×1080. No inaccessible actions or labels hiding the current target.
@@ -62,3 +62,5 @@
 ## Playtest record
 
 The initial local walkthrough reached Brannoc and completed *A Word with the Captain*. It exposed overlapping village labels and misleading gift text. The remaining checks above are planned until recorded here.
+
+**1A** — In a disposable seed 42 world, created Hazel, opened Professions, reloaded, selected Hazel again and targeted a level 3 Wild Ram south of town. At 1280×720 the bar covered part of chat and the sawbench and farmhouse names ran together. The latter also occurred on desktop. The Professions window showed a lookup message on a new character. Baseline screenshots are in the local test folder `/tmp/tnmt-polish`. Typecheck, lint, server and village checks passed.
