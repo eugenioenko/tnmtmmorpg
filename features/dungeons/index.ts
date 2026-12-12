@@ -54,7 +54,7 @@ interface Instance {
   guardian: string;
   bossId?: number;
   cleared: boolean;
-  looted: Set<number>;
+  looted: Set<string>;
   emptySince: number | null;
   own: number[];
   /**
@@ -88,6 +88,8 @@ const GUARDIANS = [
 ] as const;
 
 export const ITEMS: ItemDef[] = [
+  { id: 'dungeons:seal', name: 'Deep Seal', tags: ['material', 'treasure'], stack: 30, value: 35, icon: '🔷', description: 'From level 12+ hoards. Forge three seals with six Cave Crystals for a Wayfinder charm.' },
+  { id: 'dungeons:wayfinder', name: 'Wayfinder', tags: ['equipment', 'charm', 'crafted'], stack: 1, value: 320, icon: '🧭', description: 'A compass set in living crystal. +9 defense and +60 health.', use: 'character:use', useLabel: 'Equip', equip: { slot: 'charm', def: 9, hp: 60 } },
   { id: 'dungeons:guardian_trophy', name: 'Guardian’s Trophy', tags: ['loot', 'treasure'], stack: 10, value: 45, icon: '🏆', description: 'Proof you went all the way down. Traders pay well for these.' },
   { id: 'dungeons:cave_crystal', name: 'Cave Crystal', tags: ['loot', 'treasure', 'material'], stack: 20, value: 18, icon: '💎', description: 'Grown in the dark over a thousand years.' },
 ];
@@ -355,20 +357,25 @@ function freeCopy(caveX: number, caveY: number): number | undefined {
   return undefined;
 }
 
-function status(inst: Instance, playerId: number): DungeonStatus {
+function claimKey(player: EntityState): string {
+  const name = (player.components.character as { name?: string } | undefined)?.name;
+  return name ? 'name:' + name : 'entity:' + player.id;
+}
+
+function status(inst: Instance, player: EntityState): DungeonStatus {
   return {
     cave: inst.name,
     level: inst.level,
     guardian: inst.guardian,
     cleared: inst.cleared,
     copy: inst.copy + 1,
-    looted: inst.looted.has(playerId),
+    looted: inst.looted.has(claimKey(player)),
     lit: isLit(inst.ex, inst.ey),
   };
 }
 
 function refresh(world: WorldAPI, inst: Instance): void {
-  for (const p of playersIn(world, inst.id)) world.update(p.id, { 'dungeons:status': status(inst, p.id) });
+  for (const p of playersIn(world, inst.id)) world.update(p.id, { 'dungeons:status': status(inst, p) });
 }
 
 function enter(world: WorldAPI, playerId: number, args: unknown): void {
@@ -416,7 +423,7 @@ function enter(world: WorldAPI, playerId: number, args: unknown): void {
   inst.members.add(playerId);
   inst.emptySince = null;
   world.travel(playerId, inst.id, DUNGEON_ENTRY.x, DUNGEON_ENTRY.y);
-  world.update(playerId, { 'dungeons:status': status(inst, playerId) });
+  world.update(playerId, { 'dungeons:status': status(inst, me) });
   say(
     world,
     playerId,
@@ -438,7 +445,7 @@ function leave(world: WorldAPI, playerId: number): void {
 function pickByValue(world: WorldAPI, tag: string, budget: number): ItemDef | undefined {
   const fitting = world
     .queryItemsByTag(tag)
-    .filter((i) => (i.value ?? 0) > 0 && (i.value ?? 0) <= budget)
+    .filter((i) => !i.tags.includes('crafted') && (i.value ?? 0) > 0 && (i.value ?? 0) <= budget)
     .sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
     .slice(0, 3);
   return fitting.length > 0 ? fitting[floor(world.rng() * fitting.length)] : undefined;
@@ -449,16 +456,16 @@ function openHoard(world: WorldAPI, playerId: number, args: unknown): void {
   const me = world.get(playerId);
   const chest = typeof targetId === 'number' ? world.get(targetId) : undefined;
   const inst = me ? instances.get(me.world ?? '') : undefined;
-  if (!me || !chest || !inst || chest.kind !== 'dungeons:chest' || cheb(me, chest) > 2) return;
+  if (!me || !chest || !inst || chest.world !== me.world || !inst.own.includes(chest.id) || chest.kind !== 'dungeons:chest' || cheb(me, chest) > 2) return;
   if (!inst.cleared) {
     say(world, playerId, `The hoard is sealed while ${inst.guardian} lives.`, 'bad');
     return;
   }
-  if (inst.looted.has(playerId)) {
+  if (inst.looted.has(claimKey(me))) {
     say(world, playerId, 'You have already taken your share of this hoard.', 'info');
     return;
   }
-  inst.looted.add(playerId);
+  inst.looted.add(claimKey(me));
   const level = inst.level;
   const gold = 15 * level + floor(world.rng() * 10 * level);
   const xp = 40 * level;
@@ -471,11 +478,12 @@ function openHoard(world: WorldAPI, playerId: number, args: unknown): void {
     ['dungeons:guardian_trophy', 1],
     ['dungeons:cave_crystal', 1 + floor(world.rng() * 3)],
   ];
+  if (level >= 12) extras.push(['dungeons:seal', level >= 24 ? 2 : 1]);
   const names: string[] = [];
   const handOver = (itemId: string, count: number, name: string): void => {
     const left = world.give(playerId, itemId, count);
     if (left > 0) world.spawn('item', { x: me.x, y: me.y }, { itemDrop: { itemId, count: left } }, inst.id);
-    names.push(count > 1 ? `${count} ${name}` : name);
+    names.push((count > 1 ? `${count} ${name}` : name) + (left ? ` (${left} at your feet)` : ''));
   };
   for (const item of loot) handOver(item.id, 1, item.name);
   for (const [id, count] of extras) handOver(id, count, ITEMS.find((i) => i.id === id)?.name ?? id);
@@ -486,7 +494,7 @@ function openHoard(world: WorldAPI, playerId: number, args: unknown): void {
     reason: `${inst.name} hoard · +${xp} XP · ${gold} gold · ${names.join(', ')}`,
     tone: 'loot',
   });
-  world.update(playerId, { 'dungeons:status': status(inst, playerId) });
+  world.update(playerId, { 'dungeons:status': status(inst, me) });
 }
 
 function onKilled(world: WorldAPI, payload: unknown): void {
@@ -564,7 +572,11 @@ function tick(world: WorldAPI): void {
 export default definePlugin({
   id: 'dungeons',
   items: ITEMS,
-  recipes: [],
+  recipes: [{
+    id: 'dungeons:forge_wayfinder', station: 'professions:forge',
+    inputs: [{id:'dungeons:seal', count:3}, {id:'dungeons:cave_crystal', count:6}],
+    outputs: [{id:'dungeons:wayfinder', count:1}], ticks: 60,
+  }],
   entityKinds: ['dungeons:entrance', 'dungeons:exit', 'dungeons:chest', 'dungeons:sconce', 'dungeons:crystal'],
   systems: [{ name: 'dungeons:tick', fn: tick }],
   commands: [

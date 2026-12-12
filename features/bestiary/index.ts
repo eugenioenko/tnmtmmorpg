@@ -101,6 +101,7 @@ export interface MonsterComponent {
   retreat?: number;
   fled?: boolean;
   patrol?: number;
+  pattern?: number;
 }
 
 /** Players this close to the world centre are in the village: nothing spawns there. */
@@ -223,12 +224,16 @@ function spawnScaled(world: WorldAPI, req: SpawnRequest): number | undefined {
   const level = asked < 1 ? 1 : asked > 30 ? 30 : asked;
   const ordinary = SPECIES.filter((s) => !s.elite);
   const fit = ordinary.filter((s) => s.level <= level && s.level >= level - 4);
-  const pool = fit.length > 0 ? fit : [ordinary.reduce((a, b) => (a.level <= b.level ? a : b))];
+  // At depth draw from experienced species across worlds, even beyond the roster's native levels.
+  const pool = level >= 12 ? ordinary.filter((s) => s.level >= 5) : fit;
   const species = pool[floor(world.rng() * pool.length)];
   const gap = level > species.level ? level - species.level : 0;
   const boss = typeof req.boss?.name === 'string';
   const grow = 1 + 0.22 * gap;
-  const hp = floor(species.hp * grow * (boss ? 4.5 : 1));
+  // Keep later encounters within a similar number of actions across species.
+  const bulk = species.def >= 12 ? 1.18 : species.speed >= .4 ? .86 : 1;
+  const hp = level >= 12 ? floor((70 + 16 * level) * bulk * (boss ? 3.2 : 1))
+    : floor(species.hp * grow * (boss ? 4.5 : 1));
   const reward = (1 + 0.25 * gap) * (boss ? 6 : 1);
   return world.spawn(
     'bestiary:monster',
@@ -239,7 +244,7 @@ function spawnScaled(world: WorldAPI, req: SpawnRequest): number | undefined {
       stats: {
         hp,
         maxHp: hp,
-        atk: floor(species.atk * (1 + 0.12 * gap) * (boss ? 1.3 : 1)),
+        atk: floor((level >= 12 ? 14 + 2 * level : species.atk * (1 + 0.12 * gap)) * (boss ? 1.3 : 1)),
         def: species.def + gap + (boss ? 4 : 0),
         level,
       },
@@ -267,6 +272,8 @@ function spawnScaled(world: WorldAPI, req: SpawnRequest): number | undefined {
 /** Monsters nobody is near any more go back to wherever monsters go. */
 function cull(world: WorldAPI): void {
   for (const m of world.query('monster')) {
+    // Owners of instanced encounters control their lifetime, including wipe recovery.
+    if (isCarvedWorld(resolveWorld(m.world ?? OVERWORLD))) continue;
     if (!world.hasPlayerNear(m.x, m.y, CULL_RADIUS, m.world)) world.despawn(m.id);
   }
 }
@@ -320,7 +327,21 @@ function warningFor(world: WorldAPI, e: EntityState, target: EntityState, m: Mon
   const dist = cheb(e, target);
   const tiles: Warning['tiles'] = [];
   let label = '';
-  if (m.species === 'adder' && dist <= 4) {
+  const stats = e.components.stats;
+  if (m.boss && isStatsComponent(stats) && stats.level >= 12 && dist <= 4) {
+    // Break a cross by stepping diagonally. A ring leaves the guardian's feet safe.
+    const count = stats.level >= 24 ? 3 : 2;
+    const pattern = (m.pattern ?? 0) % count;
+    label = ['Cross', 'Ring', 'Echo'][pattern];
+    for (let dx = -4; dx <= 4; dx++) for (let dy = -4; dy <= 4; dy++) {
+      const x = e.x + dx, y = e.y + dy;
+      const onCross = !dx || !dy;
+      const onRing = (abs(dx) > 1 || abs(dy) > 1) && abs(dx) <= 3 && abs(dy) <= 3;
+      const nearTarget = abs(target.x - x) <= 1 && abs(target.y - y) <= 1;
+      if ((pattern === 0 ? onCross : pattern === 1 ? onRing : nearTarget) && canStep(world, e, x, y)) tiles.push({ x, y });
+    }
+    m.pattern = (pattern + 1) % count;
+  } else if (m.species === 'adder' && dist <= 4) {
     label = 'Venom';
     tiles.push({ x: target.x, y: target.y });
   } else if (['boar', 'thorn_ram', 'cinder_ram'].includes(m.species) && dist <= 4 && (e.x === target.x || e.y === target.y)) {
@@ -340,7 +361,7 @@ function warningFor(world: WorldAPI, e: EntityState, target: EntityState, m: Mon
     }
   }
   if (!tiles.length) return;
-  const duration = label === 'Slam' ? 16 : 12;
+  const duration = m.boss || label === 'Slam' ? 16 : 12;
   return { label, tiles, left: duration, duration };
 }
 

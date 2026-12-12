@@ -228,3 +228,93 @@ for (const [cls, def] of Object.entries(CLASSES)) {
   }
 }
 console.log('All twelve class unlocks and interruption refunds passed');
+
+import caves, { ITEMS as caveItems } from '../features/dungeons/index.ts';
+import { applyAttack } from '../features/combat/index.ts';
+import omens from '../features/omens/index.ts';
+const caveAPI = createWorldApi({
+  world,
+  bus,
+  items: new Map([...ITEMS, ...caveItems].map((item) => [item.id, item])),
+  recipes: new Map(),
+  log: () => {},
+});
+bus.on('combat:killed', (p) => {
+  caves.events!['combat:killed'](caveAPI, p);
+  omens.events!['combat:killed'](caveAPI, p);
+});
+bus.on('bestiary:spawn', (p) => bestiary.events!['bestiary:spawn'](caveAPI, p));
+const delver = api.spawn(
+  'player',
+  { x: 4900, y: 4900 },
+  {
+    player: true,
+    character: { name: 'Della' },
+    inventory: {
+      capacity: 12,
+      slots: Array.from({ length: 12 }, () => ({ itemId: '', count: 0 })),
+    },
+  },
+);
+const caveAction = (name: string, id: number) =>
+  caves.commands!.find((c) => c.name === 'dungeons:' + name)!.fn(caveAPI, { targetId: id }, delver);
+for (const level of [3, 12, 30, 30]) {
+  const x = 4900 - level;
+  const door = api.spawn(
+    'dungeons:entrance',
+    { x, y: 4900 },
+    { 'dungeons:cave': { name: 'Test cave', level } },
+  );
+  api.travel(delver, 'overworld', x, 4900);
+  caveAction('enter', door);
+  const realm = api.get(delver)!.world!;
+  for (let i = 0; i < 50; i++) {
+    caves.systems![0].fn(caveAPI, 0.1);
+    bus.flush();
+  }
+  const boss = api
+    .query('monster')
+    .find((e) => e.world === realm && (e.components.monster as MonsterComponent).boss)!;
+  const chest = api.query('dungeons:hoard').find((e) => e.world === realm)!;
+  assert.ok(boss && chest);
+  api.travel(delver, realm, chest.x, chest.y);
+  caveAction('open', chest.id);
+  assert.equal(
+    (api.get(delver)!.components['dungeons:status'] as { looted: boolean }).looted,
+    false,
+  );
+  api.update(delver, {
+    stats: { level, hp: 500, maxHp: 500, atk: 15 + 3 * (level - 1), def: 5 + 2 * (level - 1) },
+  });
+  let hits = 0;
+  while (api.get(boss.id) && hits < 100) {
+    applyAttack(caveAPI, delver, boss.id, { range: 3 });
+    hits++;
+  }
+  assert.ok(!api.get(boss.id));
+  bus.flush();
+  console.log('Guardian at cave level', level, 'fell in', hits, 'basic hits in a stationary test');
+  caveAction('open', chest.id);
+  const pack = JSON.stringify(api.get(delver)!.components.inventory);
+  caveAction('open', chest.id);
+  assert.equal(JSON.stringify(api.get(delver)!.components.inventory), pack);
+  assert.equal(pack.includes('dungeons:seal'), level >= 12);
+  caveAction('leave', door);
+  for (let i = 0; i < 620; i++) caves.systems![0].fn(caveAPI, 0.1);
+  bus.flush();
+}
+console.log(
+  'Cave population, sealed hoards, rewards and repeat clears at levels 3, 12 and 30 passed',
+);
+
+for (let i = 0; i < 3000; i++) omens.systems![0].fn(caveAPI, 0.1);
+bus.flush();
+const omen = api
+  .query('monster')
+  .find((e) => (e.components.monster as MonsterComponent).boss && e.world === 'overworld')!;
+assert.equal((omen.components.stats as { level: number }).level, 30);
+api.travel(delver, 'overworld', omen.x, omen.y);
+applyAttack(caveAPI, delver, omen.id, { power: 100 });
+bus.flush();
+assert.equal((api.get(delver)!.components['omens:alert'] as { state: string }).state, 'slain');
+console.log('Capped omen and contributor reward passed');
