@@ -67,6 +67,8 @@ interface RenderEntity {
   lastHp: number | null;
   lastLevel: number | null;
   actor: boolean;
+  /** The pixel-art creature sheets include headroom for crowns and wings. */
+  creature: boolean;
   /** Drawn as a tree: a broad shadow, and see-through while you stand behind it. */
   tree: boolean;
 }
@@ -147,7 +149,7 @@ export class EntityRenderer {
           .stroke({ width: 3, color: render.marker });
         render.rect.ellipse(16, 24, 13, 6).stroke({ width: 1, color: render.marker });
       } else if (render.actor) {
-        render.rect.ellipse(16, 28, 10, 4).fill({ color: 0x000000, alpha: 0.22 });
+        render.rect.ellipse(16, 28, render.creature ? render.emoji.width * .28 : 10, 4).fill({ color: 0x000000, alpha: 0.22 });
       } else if (render.tree) {
         render.rect.ellipse(16, 28, 26, 8).fill({ color: 0x0b1a0c, alpha: 0.28 });
       }
@@ -172,7 +174,7 @@ export class EntityRenderer {
     }
     ring.visible = true;
     const color = targeted ? 0xff6b5a : 0xfff1c1;
-    ring.ellipse(16, 28, 15, 6).stroke({ width: 2, color, alpha: targeted ? 0.95 : 0.7 });
+    ring.ellipse(16, 28, render.creature ? render.emoji.width * .38 : 15, 6).stroke({ width: 2, color, alpha: targeted ? 0.95 : 0.7 });
   }
 
   /** Hit area spans the painted sprite as well as the tile, so tall art is clickable. */
@@ -182,6 +184,11 @@ export class EntityRenderer {
     const h = sprite.texture.height * absN(sprite.scale.y);
     const left = sprite.scale.x < 0 ? sprite.x - w : sprite.x - sprite.anchor.x * w;
     const top = sprite.y - sprite.anchor.y * h;
+    if (render.creature) {
+      // Ignore the transparent edges of the 32px cell, especially above short creatures.
+      render.container.hitArea = new Rectangle(left + w * .08, top + h * .22, w * .84, h * .78);
+      return;
+    }
     const x0 = left < 0 ? left : 0;
     const y0 = top < -8 ? top : -8;
     const x1 = left + w > TILE_SIZE ? left + w : TILE_SIZE;
@@ -276,6 +283,7 @@ export class EntityRenderer {
       visY: entity.y,
       lastHp: isStatsComponent(stats) ? stats.hp : null,
       lastLevel: isStatsComponent(stats) ? stats.level : null,
+      creature: !!entity.components.monster,
       actor:
         entity.kind === 'player' ||
         entity.kind === 'npc' ||
@@ -595,7 +603,7 @@ export class EntityRenderer {
       render.hpBar.visible = true;
       render.hpBar.clear();
       const width = TILE_SIZE - 2;
-      const top = render.emoji.y - render.emoji.anchor.y * render.emoji.height;
+      const top = render.emoji.y + (render.creature ? .15 : -render.emoji.anchor.y) * render.emoji.height;
       const y = (top < 0 ? top : 0) - 6;
       render.hpBar.roundRect(0, y, width + 2, 5, 2).fill({ color: 0x0d0a07, alpha: 0.85 });
       const raw = stats.hp / stats.maxHp;

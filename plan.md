@@ -19,7 +19,7 @@
 
 ## 2. Graphics and world identity
 
-- [ ] **2A · Creature art.** Replace repeated recolors with larger original silhouettes, readable movement, contact shadows and distinct elite and guardian treatments. Preserve tile collision, feet alignment, selection and health bars. Give each portal world a recognizable local creature.
+- [x] **2A · Creature art.** Replace repeated recolors with larger original silhouettes, readable movement, contact shadows and distinct elite and guardian treatments. Preserve tile collision, feet alignment, selection and health bars. Give each portal world a recognizable local creature.
 - [ ] **2B · Places.** Give the inn, well, fields and workstations recognizable details. Differentiate portal destinations with terrain accents and environmental effects. Keep paths visible by day, at night and in bad weather. Establish reusable art conventions for subsequent replacements.
 
 **Playtest** — Compare screenshots of a group encounter, a guardian and each portal world at game scale. Identify threats without names. Check clicking, overlapping sprites and occlusion near trees and doors.
@@ -66,3 +66,5 @@ The initial local walkthrough reached Brannoc and completed *A Word with the Cap
 **1A** — In a disposable seed 42 world, created Hazel, opened Professions, reloaded, selected Hazel again and targeted a level 3 Wild Ram south of town. At 1280×720 the bar covered part of chat and the sawbench and farmhouse names ran together. The latter also occurred on desktop. The Professions window showed a lookup message on a new character. Baseline screenshots are in the local test folder `/tmp/tnmt-polish`. Typecheck, lint, server and village checks passed.
 
 **1B** — Replayed in both viewport sizes. Opened all ten secondary windows, four primary windows, F3 and chat. The 720p chat now clears the bar. Typecheck, lint, server and village checks passed. Vite hot reload produced transient duplicate-root errors during editing, so visual checks used a fresh page load.
+
+**2A** — Verified all 20 skins in a disposable encounter, including six reserved for 3B. Checked target rings, bars and click selection on a flying creature. The automated suite passed.

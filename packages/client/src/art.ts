@@ -1,3 +1,4 @@
+import { paintCreature } from './art/creatures.ts';
 import { Assets, ColorMatrixFilter, Rectangle, Texture, type Sprite } from 'pixi.js';
 import { TILE_KIND_BY_BYTE, type EntityState } from '@game/shared';
 import atlas from './art/harvest-moon/atlas.json' with { type: 'json' };
@@ -366,6 +367,7 @@ export function paintEntityArt(
   state: ArtState,
   now: number,
 ): boolean {
+  if (entity.components.monster && paintCreature(sprite, entity, state, now)) return true;
   let name: string | undefined;
   let mirror = false;
   let scale = 1.5;
