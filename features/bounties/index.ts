@@ -5,6 +5,7 @@ import {
   WORLD_CENTER_Y,
   type EntityState,
   type InventoryComponent,
+  type PlayerEnterEvent,
   type WorldAPI,
 } from '@game/shared';
 
@@ -347,5 +348,13 @@ export default definePlugin({
     { name: 'bounties:withdraw', fn: (world, args, id) => collect(world, id, (args ?? {}) as Record<string, unknown>, true) },
   ],
 
-  events: {},
+  events: {
+    'player:enter': (world, payload) => {
+      const { entityId, name, created } = payload as PlayerEnterEvent;
+      if (created) return;
+      const posts = boardOf(boardEntity(world)).posts;
+      const ready = posts.reduce((n, p) => n + (!p.town && p.by === name ? p.stash : 0), 0);
+      if (ready) say(world, entityId, `${ready} goods await pickup at the bounty board (B).`, 'good');
+    },
+  },
 });

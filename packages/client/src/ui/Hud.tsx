@@ -79,6 +79,7 @@ function PlayerFrame({ rt }: { rt: HudRuntime }) {
   const hp = stats?.hp ?? 0;
   const maxHp = stats?.maxHp ?? 1;
   const xpPrev = ch?.xpPrev ?? 0;
+  const capped = ch?.xpNext !== undefined && ch.xpNext <= xpPrev;
   return (
     <div className="player-frame frame interactive">
       <Portrait frame={portraitFrame(me)} size={58} />
@@ -90,7 +91,7 @@ function PlayerFrame({ rt }: { rt: HudRuntime }) {
         </div>
         <Bar value={hp} max={maxHp} className="hp" label={`${hp} / ${maxHp}`} />
         {ch?.xp !== undefined && ch.xpNext !== undefined && (
-          <Bar value={ch.xp - xpPrev} max={ch.xpNext - xpPrev} className="xp" />
+          <Bar value={capped ? 1 : ch.xp - xpPrev} max={capped ? 1 : ch.xpNext - xpPrev} className="xp" />
         )}
         {stats && (
           <div className="stat-chips">
@@ -102,7 +103,7 @@ function PlayerFrame({ rt }: { rt: HudRuntime }) {
             </span>
             {ch?.xp !== undefined && ch.xpNext !== undefined && (
               <span>
-                XP <b>{ch.xp - xpPrev}</b>/{ch.xpNext - xpPrev}
+                {capped ? <b>Level cap</b> : <>XP <b>{ch.xp - xpPrev}</b>/{ch.xpNext - xpPrev}</>}
               </span>
             )}
           </div>

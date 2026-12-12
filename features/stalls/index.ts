@@ -7,6 +7,7 @@ import {
   type InventoryComponent,
   type ItemDef,
   type RecipeDef,
+  type PlayerEnterEvent,
   type WorldAPI,
 } from '@game/shared';
 
@@ -310,5 +311,13 @@ export default definePlugin({
     { name: 'stalls:buy', fn: (world, a, id) => buy(world, id, args(a)) },
   ],
 
-  events: {},
+  events: {
+    'player:enter': (world, payload) => {
+      const { entityId, name, created } = payload as PlayerEnterEvent;
+      if (created) return;
+      const stall = world.query(KIND).find((e) => stallOf(e)?.owner === name);
+      const due = stallOf(stall)?.till ?? 0;
+      if (stall && due) say(world, entityId, `Your stall has ${due}g to collect at ${stall.x}, ${stall.y}.`, 'good');
+    },
+  },
 });

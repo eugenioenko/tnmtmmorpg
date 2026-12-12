@@ -26,7 +26,7 @@ function DungeonTracker({ client }: { client: ClientAPI }) {
       <div className={`dungeon-goal${s.looted ? ' done' : ''}`}>
         {s.looted ? '✓' : '◇'} Claim the hoard
       </div>
-      {s.level >= 12 && <div className="dungeon-copy">
+      {s.level >= (s.cleared ? 12 : 11) && <div className="dungeon-copy">
         {s.cleared ? `Deep Seals ×${s.level >= 24 ? 2 : 1} · Forge three with six crystals for Wayfinder.`
           : 'Cross · step diagonally. Ring · move close.' + (s.level >= 23 ? ' Echo · leave the marked area.' : '')}
       </div>}

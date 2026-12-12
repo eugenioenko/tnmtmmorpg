@@ -55,7 +55,8 @@
 ## 7. Multiplayer, recovery and reasons to return
 
 - [x] **7A · Shared adventures.** Clarify party objectives, shared credit, group location and guild activity. Make recovery from outdoor death and a failed cave understandable. Show what was kept, what can be reclaimed and relevant deadlines.
-- [ ] **7B · Repeat sessions.** Help returning players resume a chosen project, check existing collections and titles, or organize a new group outing. Surface changes since logout without forcing a daily schedule. Repeat the baseline and review all phases together.
+- [x] **7B · Repeat sessions.** Help returning players resume a chosen project, check existing collections and titles, or organize a new group outing. Surface changes since logout without forcing a daily schedule. Repeat the baseline and review all phases together.
+- [ ] **7C · Final performance check.** Spread village path searches across updates, then repeat the baseline and compare rain with clear weather.
 
 **Playtest** — Use solo and party characters. Split up, reunite, reclaim a grave, reconnect and return to a saved project. At level 30 try two different activities across sessions. Check what remains engaging after the first reward.
 
@@ -88,3 +89,5 @@ The initial local walkthrough reached Brannoc and completed *A Word with the Cap
 **6B** — Piper bought two pine planks from offline Hazel at 4g each. After both reconnected Piper had 7g and two planks. Hazel collected 8g for 508g total, with one listed and six in her pack. Checked a Carrot Stew order. Full packs, repricing, escrow refunds and all automated checks passed.
 
 **7A** — Hazel invited Piper, shared the pinned investigation and regrouped after Piper reconnected. Reclaimed three planks from a seeded grave in Playwright. Simulations verified 30 vs 31 tiles, cross-world isolation, full-pack retries, expiry and cave re-entry under a new entity ID. All checks passed.
+
+**7B** — At level 30, pinned Merchant, restarted, collected offline earnings and saw progress rise from 8 to 12. H opened the fishing journal. In rain a boar defeat added the first field record. Fixed cap XP display and checked the project switch. Old saves retain existing counts. Species and deep hoards count new events only. Checks and client build passed. Vite flagged the 1.14 MB main bundle. One town update took 6 ms against the 5 ms budget, prompting 7C.

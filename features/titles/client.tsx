@@ -25,9 +25,40 @@ function TitlesWindow({ client }: { client: ClientAPI }) {
   const worn = wornOf(me)?.id;
   const earned = TITLES.filter((t) => prog.earned.includes(t.id));
   const locked = TITLES.filter((t) => !prog.earned.includes(t.id));
+  const project = TITLES.find((t) => t.id === prog.tracked);
+  const panel = useRef<HTMLDivElement>(null);
+  const track = (id: string | null) => {
+    client.sendIntent({ t: 'intent', kind: 'titles:track', id });
+    panel.current?.scrollTo(0, 0);
+  };
+  const sightings = Object.values(prog.sightings ?? {});
+  const quest = (me?.components.quests as { active?: { title: string }[] } | undefined)?.active?.[0];
   const wear = (id: string | null): void => client.sendIntent({ t: 'intent', kind: 'titles:wear', id });
   return (
-    <div className="titles">
+    <div className="titles" ref={panel}>
+      <div className="title-project">
+        <div className="section-title">Current project</div>
+        {project ? (
+          <>
+            <div className="title-row-head">
+              <b>{project.text}</b>
+              <button className="btn small" onClick={() => track(null)}>Unpin</button>
+            </div>
+            {prog.earned.includes(project.id) ? 'Completed! Choose another project below.' :
+              `${project.how} · ${prog.counts[project.stat] ?? 0}/${project.need}`}
+          </>
+        ) : 'Pin a title below to pick up where you left off next time.'}
+        {quest && <div className="muted">Journal · {quest.title}</div>}
+        <div className="title-links">
+          <button className="btn small" onClick={() => client.toggleWindow('town:journal', true)}>Journal</button>
+          <button className="btn small" onClick={() => client.toggleWindow('fishing:journal', true)}>Catches</button>
+          <button className="btn small" onClick={() => client.toggleWindow('party:window', true)}>Start a party</button>
+        </div>
+        <details>
+          <summary>Field guide · {sightings.length} species defeated</summary>
+          {sightings.length ? sightings.sort().join(' · ') : 'Defeat a new species to record it here.'}
+        </details>
+      </div>
       <div className="section-title">
         Earned ({earned.length}/{TITLES.length})
       </div>
@@ -48,6 +79,7 @@ function TitlesWindow({ client }: { client: ClientAPI }) {
           <div key={t.id} className="title-row">
             <div className="title-row-head">
               <span className="title-text">{t.text}</span>
+              {t.id !== prog.tracked && <button type="button" className="btn small" aria-label={`Pin ${t.text}`} onClick={() => track(t.id)}>Pin</button>}
               <span className="muted">
                 {have > t.need ? t.need : have}/{t.need}
               </span>

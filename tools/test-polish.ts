@@ -517,3 +517,33 @@ const back = api.spawn('player', plaza, { player: true, character: { name: 'Pipe
 goIn(back);
 assert.equal(api.get(back)!.world, firstCopy);
 console.log('Party rally, XP radius, world isolation, grave limits and cave recovery passed');
+
+import titles, { type Progress } from '../features/titles/index.ts';
+api.update(back, { 'titles:progress': { earned: ['titles:seasoned'], counts: { level: 30 } } });
+const track = (id: string | null) =>
+  titles.commands!.find((c) => c.name === 'titles:track')!.fn(api, { id }, back);
+const project = () => api.get(back)!.components['titles:progress'] as Progress;
+track('titles:fieldguide');
+track('bogus');
+for (const sp of ['hen', 'hen', 'wolf'])
+  titles.events!['bestiary:slain'](api, { killerId: back, species: sp, speciesName: sp });
+titles.events!['bestiary:slain'](api, { killerId: back, species: 'ram', assist: true });
+assert.equal(project().counts.species, 2);
+assert.equal(project().tracked, 'titles:fieldguide');
+assert.ok(project().earned.includes('titles:seasoned'));
+const welcome = { entityId: back, name: 'Piper', created: false };
+titles.events!['player:enter'](api, welcome);
+bus.flush();
+assert.ok(messages.some((m) => m?.includes('2/12 · Defeat 12')));
+for (const level of [3, 12, 30, 30])
+  titles.events!['dungeons:claimed'](api, { entityId: back, level });
+assert.equal(project().counts.hoards, 3);
+assert.equal(project().earned.filter((t) => t === 'titles:vault').length, 1);
+track(null);
+assert.equal(project().tracked, undefined);
+stalls.events!['player:enter'](api, { ...welcome, name: 'Hazel', entityId: leader });
+bus.flush();
+assert.ok(messages.some((m) => m?.includes('8g to collect')));
+console.log(
+  'Old title data, unique species, hoard milestones, projects and return reminders passed',
+);

@@ -466,6 +466,7 @@ function openHoard(world: WorldAPI, playerId: number, args: unknown): void {
     return;
   }
   inst.looted.add(claimKey(me));
+  world.emit('dungeons:claimed', { entityId: playerId, level: inst.level });
   const level = inst.level;
   const gold = 15 * level + floor(world.rng() * 10 * level);
   const xp = 40 * level;
