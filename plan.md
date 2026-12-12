@@ -1,0 +1,64 @@
+# Whole-game polish roadmap
+
+**Goal** — Make a short visit, a long expedition and a return after a week away rewarding. Players should recognize danger by sight, understand the consequences of their decisions, and have several worthwhile things to do at every level. A farmer, a solo explorer and a guild should each have good reasons to come back.
+
+## Working agreement
+
+- Use **one branch, `polish/whole-game`, in the current checkout** for the entire roadmap. No additional worktrees or branch per phase.
+- Make **one focused commit per phase or named step**. For large phases use the lettered steps below. Include the tests, relevant notes and checked box in the same commit. Keep unrelated changes and local saves out of commits.
+- Work in order. Record a baseline, implement, repeat the listed playtest and fix regressions before moving on. Run `pnpm typecheck`, `pnpm lint` and `pnpm --filter @game/server test`, plus `pnpm test:village` for layout changes. Use headed `playwright-cli` for visual checks. Use a separate disposable SQLite world for fixtures and destructive tests.
+- Prefer features and existing events. Explain shared client changes before editing them. Keep old saves playable. Use original or royalty-free art for new assets, and record the source, license and any attribution for third-party assets.
+- Each phase ends with a playable result. Record what was actually tested, what remains uncertain and what players found frustrating. Automated runs can check behavior. Get human feedback on fun and pacing when available.
+
+## 1. Everyday controls and readability
+
+- [ ] **1A · Baseline.** Capture the village, a profession, a hostile encounter and a returning character. Compare a small laptop viewport with a large desktop. Note the controls, overlapping labels, repeated clicks and confusing rewards.
+- [ ] **1B · HUD and input.** Keep quick slots and common windows close. Group secondary windows under More, preserve hotkeys, improve chat contrast and prioritize selected or nearby labels. Clarify click destinations, canceled actions and unreachable targets.
+
+**Playtest** — Navigate by mouse and keyboard, open every window, use chat and interact in a crowd. Check 1280×720 and 1920×1080. No inaccessible actions or labels hiding the current target.
+
+## 2. Graphics and world identity
+
+- [ ] **2A · Creature art.** Replace repeated recolors with larger original silhouettes, readable movement, contact shadows and distinct elite and guardian treatments. Preserve tile collision, feet alignment, selection and health bars. Give each portal world a recognizable local creature.
+- [ ] **2B · Places.** Give the inn, well, fields and workstations recognizable details. Differentiate portal destinations with terrain accents and environmental effects. Keep paths visible by day, at night and in bad weather. Establish reusable art conventions for subsequent replacements.
+
+**Playtest** — Compare screenshots of a group encounter, a guardian and each portal world at game scale. Identify threats without names. Check clicking, overlapping sprites and occlusion near trees and doors.
+
+## 3. Smarter inhabitants and varied encounters
+
+- [ ] **3A · Villagers.** Extend [routines](features/town/routines.ts) with purposeful multi-stop work and reactions to weather or nearby danger. Let conversations interrupt work safely, then resume. Give useful clues to residents who are away from their usual posts.
+- [ ] **3B · Enemies.** Expand the [bestiary](features/bestiary/index.ts) with new species and roles. Vary patrols, pursuit, warnings and retreat. Give powerful actions a visible tell and a way to avoid them. Respect village safety, terrain, leashes and simulation cost.
+
+**Playtest** — Watch a resident change tasks, interrupt and resume. Compare different species against solo and grouped players, escape around obstacles, then return. Check that distant creatures sleep and no system is disabled.
+
+## 4. Quests and discovery
+
+- [ ] **4A · Clarity.** Fix the repeated Brannoc directions and the three draughts shown twice in [town](features/town/index.ts). Handle full packs. Keep the tracker and journal useful when residents move or the player takes a detour. Check *Fowl Play* as one example.
+- [ ] **4B · Longer assignments.** Add connected, multi-stage tasks combining investigation, travel, gathering and encounters. Include a noncombat option, meaningful choices, intermediate progress and persistent checkpoints. Use existing professions and worlds. Avoid stretching timers or inflating kill counts.
+
+**Playtest** — Follow both paths, stop midway, reconnect and finish. Verify rewards once, no lost items, no dead ends after nightfall or if someone else gets to a resource first.
+
+## 5. Combat, advancement and late-game challenges
+
+- [ ] **5A · Combat feel.** Synchronize reactions with damage, sound and health changes. Make ability readiness, targeting, interruptions and equipment upgrades clear. Check all three paths at unlocks 5, 6, 8 and 11. Preserve visual cues with sound muted and reduced motion.
+- [ ] **5B · Levels 12–30.** Give later [caves](features/dungeons/index.ts) and guardians distinct decisions as difficulty rises. Vary encounter patterns and give players a reason to revisit at the cap. Compare danger, time, useful loot and duplicate drops across levels.
+
+**Playtest** — Compare early, middle and capped characters. Clear and repeat a cave, test a failed run and join an omen. Record choices and rewards. Check that a veteran has a goal beyond earning XP.
+
+## 6. Professions and a player economy
+
+- [ ] **6A · Making things.** Show what materials are missing, where to work, the next skill milestone and why work stopped. Connect mining and woodcutting to crafting, herbs to brewing, and fishing and farming to cooking. Make repeated batches convenient.
+- [ ] **6B · Earning and spending.** Clarify quantities, total prices, proceeds and inventory limits across trade, stalls and bounties. Give specialists useful ways to spend or sell surplus after skill progression slows.
+
+**Playtest** — Gather, process and sell a batch. Have a second player buy while the seller is offline. Check both inventories and gold after reconnecting, including canceled or failed transactions.
+
+## 7. Multiplayer, recovery and reasons to return
+
+- [ ] **7A · Shared adventures.** Clarify party objectives, shared credit, group location and guild activity. Make recovery from outdoor death and a failed cave understandable. Show what was kept, what can be reclaimed and relevant deadlines.
+- [ ] **7B · Repeat sessions.** Help returning players resume a chosen project, check existing collections and titles, or organize a new group outing. Surface changes since logout without forcing a daily schedule. Repeat the baseline and review all phases together.
+
+**Playtest** — Use solo and party characters. Split up, reunite, reclaim a grave, reconnect and return to a saved project. At level 30 try two different activities across sessions. Check what remains engaging after the first reward.
+
+## Playtest record
+
+The initial local walkthrough reached Brannoc and completed *A Word with the Captain*. It exposed overlapping village labels and misleading gift text. The remaining checks above are planned until recorded here.
